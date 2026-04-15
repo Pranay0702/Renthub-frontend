@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { toast } from 'react-toastify'
-import api from '../api/axios'
-import { useAuth } from '../context/AuthContext'
+import api from '@/api/axios'
+import { useAuth } from '@/modules/auth/context/AuthContext'
 
 export default function MessagesPage() {
   const { user } = useAuth()

@@ -2,8 +2,8 @@ import React, { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { toast } from 'react-toastify'
 import { BarChart, Bar, AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts'
-import api from '../api/axios'
-import { useAuth } from '../context/AuthContext'
+import api from '@/api/axios'
+import { useAuth } from '@/modules/auth/context/AuthContext'
 
 const MOCK_ACTIVITY_DATA = [
   { name: 'Mon', views: 4, saves: 1 },

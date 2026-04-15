@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { toast } from 'react-toastify'
-import api from '../api/axios'
-import { useAuth } from '../context/AuthContext'
-import Viewer360 from '../components/Viewer360'
+import api from '@/api/axios'
+import { useAuth } from '@/modules/auth/context/AuthContext'
+import Viewer360 from '@/modules/property/components/Viewer360'
 
 import 'leaflet/dist/leaflet.css'
 import L from 'leaflet'

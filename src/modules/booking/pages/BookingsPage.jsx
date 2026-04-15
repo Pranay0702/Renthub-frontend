@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { toast } from 'react-toastify'
 import { useNavigate } from 'react-router-dom'
-import api from '../api/axios'
+import api from '@/api/axios'
 
 export default function BookingsPage({ landlord }) {
   const [bookings, setBookings]   = useState([])

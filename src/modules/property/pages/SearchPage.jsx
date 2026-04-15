@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react'
-import api from '../api/axios'
-import PropertyCard from '../components/PropertyCard'
+import api from '@/api/axios'
+import PropertyCard from '@/modules/property/components/PropertyCard'
 
 const CITIES = ['Kathmandu', 'Lalitpur', 'Bhaktapur', 'Pokhara', 'Chitwan', 'Biratnagar']
 const TYPES = ['ROOM', 'FLAT', 'APARTMENT', 'HOSTEL']

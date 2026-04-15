@@ -2,8 +2,8 @@ import React, { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { toast } from 'react-toastify'
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts'
-import api from '../api/axios'
-import { useAuth } from '../context/AuthContext'
+import api from '@/api/axios'
+import { useAuth } from '@/modules/auth/context/AuthContext'
 
 const INITIAL_CHART_DATA = [
   { name: 'JAN', value: 12000 },

@@ -1,6 +1,6 @@
 import React from 'react'
-import { useAuth } from '../context/AuthContext'
-import { useTheme } from '../context/ThemeContext'
+import { useAuth } from '@/modules/auth/context/AuthContext'
+import { useTheme } from '@/modules/auth/context/ThemeContext'
 import { toast } from 'react-toastify'
 import { useNavigate } from 'react-router-dom'
 

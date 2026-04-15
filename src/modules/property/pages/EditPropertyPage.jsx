@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { toast } from 'react-toastify'
-import api from '../api/axios'
+import api from '@/api/axios'
 
 const TYPES  = ['ROOM', 'FLAT', 'APARTMENT', 'HOSTEL']
 const CITIES = ['Kathmandu', 'Lalitpur', 'Bhaktapur', 'Pokhara', 'Chitwan', 'Biratnagar', 'Birgunj', 'Dharan']
