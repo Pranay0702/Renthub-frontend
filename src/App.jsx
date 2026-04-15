@@ -20,6 +20,8 @@ import MessagesPage from './modules/messaging/pages/MessagesPage'
 import ProfilePage from './modules/profile/pages/ProfilePage'
 import FavoritesPage from './modules/favorites/pages/FavoritesPage'
 import NotificationsPage from './modules/notifications/pages/NotificationsPage'
+import ForgotPasswordPage from './modules/auth/pages/ForgotPasswordPage'
+import ResetPasswordPage from './modules/auth/pages/ResetPasswordPage'
 
 const PrivateRoute = ({ children, role }) => {
   const { user, loading } = useAuth()
@@ -53,6 +55,8 @@ const AppRoutes = () => (
       <Route path="/profile" element={<PrivateRoute><ProfilePage /></PrivateRoute>} />
       <Route path="/student/favorites" element={<PrivateRoute role="STUDENT"><FavoritesPage /></PrivateRoute>} />
       <Route path="/notifications" element={<PrivateRoute><NotificationsPage /></PrivateRoute>} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route path="*" element={<Navigate to="/" />} />
     </Routes>
     <ToastContainer position="bottom-right" autoClose={3000} theme="light" />

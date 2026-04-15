@@ -92,6 +92,12 @@ export default function LoginPage() {
           </button>
         </form>
 
+        <div className="text-center mt-2">
+          <Link to="/forgot-password" style={{ fontSize: '0.85rem', color: 'var(--primary)' }}>
+            Forgot Password?
+          </Link>
+        </div>
+
         <p className="text-center mt-4 mb-0 text-muted" style={{ fontSize: '1rem' }}>
           Don't have an account?{' '}
           <Link to="/register" style={{ color: 'var(--primary)', fontWeight: 700, textDecoration: 'none' }}>
