@@ -18,6 +18,8 @@ import LandlordDashboard from './modules/dashboard/pages/LandlordDashboard'
 import BookingsPage from './modules/booking/pages/BookingsPage'
 import MessagesPage from './modules/messaging/pages/MessagesPage'
 import ProfilePage from './modules/profile/pages/ProfilePage'
+import FavoritesPage from './modules/favorites/pages/FavoritesPage'
+import NotificationsPage from './modules/notifications/pages/NotificationsPage'
 
 const PrivateRoute = ({ children, role }) => {
   const { user, loading } = useAuth()
@@ -49,6 +51,8 @@ const AppRoutes = () => (
       <Route path="/landlord/bookings" element={<PrivateRoute role="LANDLORD"><BookingsPage landlord /></PrivateRoute>} />
       <Route path="/messages" element={<PrivateRoute><MessagesPage /></PrivateRoute>} />
       <Route path="/profile" element={<PrivateRoute><ProfilePage /></PrivateRoute>} />
+      <Route path="/student/favorites" element={<PrivateRoute role="STUDENT"><FavoritesPage /></PrivateRoute>} />
+      <Route path="/notifications" element={<PrivateRoute><NotificationsPage /></PrivateRoute>} />
       <Route path="*" element={<Navigate to="/" />} />
     </Routes>
     <ToastContainer position="bottom-right" autoClose={3000} theme="light" />

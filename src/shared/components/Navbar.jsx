@@ -1,6 +1,8 @@
 import React from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '@/modules/auth/context/AuthContext'
+import { useState, useEffect } from 'react'
+import api from '@/api/axios'
 
 export default function Navbar() {
   const { user, logout, isLandlord, isStudent } = useAuth()
@@ -14,6 +16,20 @@ export default function Navbar() {
       ? 'rh-nav-link active' 
       : 'rh-nav-link'
   }
+
+  const [unreadCount, setUnreadCount] = useState(0)
+
+useEffect(() => {
+  if (!user) return
+  const fetchCount = () => {
+    api.get('/notifications/unread-count')
+      .then(res => setUnreadCount(res.data.data))
+      .catch(() => {})
+  }
+  fetchCount()
+  const interval = setInterval(fetchCount, 30000) 
+  return () => clearInterval(interval)
+}, [user])
 
   return (
     <nav className="rh-navbar navbar navbar-expand-lg">
@@ -67,6 +83,9 @@ export default function Navbar() {
                     <li className="nav-item">
                       <Link className={getLinkClass('/messages')} to="/messages">Messages</Link>
                     </li>
+                    <li className="nav-item">
+                      <Link className={getLinkClass('/student/favorites')} to="/student/favorites">Saved</Link>
+                    </li>
                   </>
                 )}
                 {isLandlord() && (
@@ -82,7 +101,18 @@ export default function Navbar() {
                     </li>
                   </>
                 )}
-
+                {user && (
+                  <li className="nav-item">
+                    <Link to="/notifications" className="btn position-relative p-2" style={{ color: 'var(--secondary)' }}>
+                      <i className="bi bi-bell-fill fs-5" />
+                      {unreadCount > 0 && (
+                        <span className="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger" style={{ fontSize: '0.65rem' }}>
+                          {unreadCount > 9 ? '9+' : unreadCount}
+                        </span>
+                      )}
+                    </Link>
+                  </li>
+                )}
                 <li className="nav-item dropdown ms-lg-3 mt-2 mt-lg-0">
                   <button
                     className="btn d-flex align-items-center gap-2 border rounded-pill px-3 py-2 w-100 shadow-none outline-none"
