@@ -26,6 +26,7 @@ export default function PropertyDetailPage() {
   const [loading, setLoading]             = useState(true)
   const [bookingForm, setBookingForm]     = useState({ moveInDate: '', duration: '12 Months' })
   const [bookingLoading, setBookingLoading] = useState(false)
+  const [isSaved, setIsSaved] = useState(false);
 
   // Map amenities to specific premium icons if possible
   const getAmenityIcon = (name) => {
@@ -45,6 +46,16 @@ export default function PropertyDetailPage() {
       .catch(() => toast.error('Property not found'))
       .finally(() => setLoading(false))
   }, [id])
+
+   const handleSave = async () => {
+   if (!user) return navigate('/login');
+   try {
+      const res = await api.post(`/favorites/toggle/${property.id}`);
+      setIsSaved(res.data.data);
+      toast.success(res.data.message);
+   } catch { toast.error('Failed to save'); }
+   };
+
 
   const handleBooking = async (e) => {
     e.preventDefault()
@@ -103,9 +114,7 @@ export default function PropertyDetailPage() {
             <img src={subImg1} className="w-100 object-fit-cover" style={{ height: 'calc(50% - 4px)', borderRadius: '0 var(--radius-xl) 0 0' }} alt="Sub 1" onError={e=>e.target.src='https://placehold.co/600x400'}/>
             <img src={subImg2} className="w-100 object-fit-cover" style={{ height: 'calc(50% - 4px)', borderRadius: '0 0 var(--radius-xl) 0' }} alt="Sub 2" onError={e=>e.target.src='https://placehold.co/600x400'}/>
             
-            <button className="position-absolute btn btn-dark rounded-pill px-4 py-2" style={{ bottom: 24, right: 24, background: 'rgba(15,23,42,0.85)', backdropFilter: 'blur(8px)', border: '1px solid rgba(255,255,255,0.1)' }}>
-                View {Math.max(normalImages.length, 24)} Photos
-            </button>
+            <button>View {normalImages.length} Photos</button>
          </div>
       </div>
 
@@ -119,9 +128,9 @@ export default function PropertyDetailPage() {
                   <span className="badge rounded-pill" style={{ background: 'rgba(16, 185, 129, 0.15)', color: 'var(--success)', padding: '0.4rem 0.8rem', fontSize: '0.75rem', letterSpacing: '0.5px' }}>
                      VERIFIED {property.type}
                   </span>
-                  <span className="badge rounded-pill" style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-light)', color: 'var(--secondary)', padding: '0.4rem 0.8rem', fontSize: '0.75rem' }}>
+                  {/* <span className="badge rounded-pill" style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-light)', color: 'var(--secondary)', padding: '0.4rem 0.8rem', fontSize: '0.75rem' }}>
                      <i className="bi bi-star-fill text-warning me-1"/> 4.9 (124 REVIEWS)
-                  </span>
+                  </span> */}
                </div>
                
                <h1 className="fw-bolder text-dark mb-2" style={{ fontFamily: 'Outfit', fontSize: '2.75rem', letterSpacing: '-1px' }}>
@@ -149,7 +158,7 @@ export default function PropertyDetailPage() {
                </div>
                <div>
                   <div className="text-uppercase fw-bold text-muted mb-1" style={{ fontSize: '0.7rem', letterSpacing: '1px' }}>Floor</div>
-                  <div className="fw-bold text-dark" style={{ fontFamily: 'Outfit', fontSize: '1.25rem' }}>12th Floor</div>
+                  <div>{property.floorNumber ? `Floor ${property.floorNumber}` : 'N/A'}</div>
                </div>
             </div>
 
@@ -211,7 +220,7 @@ export default function PropertyDetailPage() {
                   {/* Floating informational overlay */}
                   <div className="position-absolute bottom-0 start-0 m-4 p-4 rounded-4 shadow-lg text-white" style={{ background: 'rgba(15,23,42,0.95)', backdropFilter: 'blur(10px)', zIndex: 1, maxWidth: '300px' }}>
                       <div className="fw-bold mb-1" style={{fontFamily: 'Outfit'}}>Prime Location</div>
-                      <div className="small text-white-50">Walking distance to campus, Central Park, and the Metro 8 Line.</div>
+                      <div className="small text-white-50">{property.district}, {property.city}</div>
                   </div>
                 </div>
               </div>
