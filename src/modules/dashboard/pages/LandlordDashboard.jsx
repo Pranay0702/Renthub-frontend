@@ -1,30 +1,9 @@
 import React, { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { toast } from 'react-toastify'
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts'
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts'
 import api from '@/api/axios'
 import { useAuth } from '@/modules/auth/context/AuthContext'
-
-const INITIAL_CHART_DATA = [
-  { name: 'JAN', value: 12000 },
-  { name: 'FEB', value: 14500 },
-  { name: 'MAR', value: 13000 },
-  { name: 'APR', value: 18000 },
-  { name: 'MAY', value: 20000 },
-  { name: 'JUN', value: 24850 },
-  { name: 'JUL', value: 21000 },
-  { name: 'AUG', value: 22500 },
-  { name: 'SEP', value: 23000 },
-  { name: 'OCT', value: 26000 },
-  { name: 'NOV', value: 24850 },
-  { name: 'DEC', value: 0 }
-]
-
-const UPCOMING_TASKS = [
-  { id: 1, type: 'Maintenance', title: 'Unit 4B Leak', desc: 'Scheduled for Tomorrow, 10 AM', icon: 'bi-wrench-adjustable', color: '#EF4444' },
-  { id: 2, type: 'Lease', title: 'Renew: The Ivy Lofts', desc: 'Expires in 14 days', icon: 'bi-journal-check', color: '#10B981' },
-  { id: 3, type: 'Inspection', title: 'Unit 2A Inspection', desc: 'Move-out audit pending', icon: 'bi-clipboard-check', color: '#64748B' }
-]
 
 export default function LandlordDashboard() {
   const { user } = useAuth()
@@ -58,9 +37,7 @@ export default function LandlordDashboard() {
         <h1 className="fw-bolder text-dark mb-2" style={{ fontFamily: 'Outfit', fontSize: '3.5rem', letterSpacing: '-1px' }}>
           Good Morning, {user?.firstName || 'Landlord'}.
         </h1>
-        <p className="text-muted mb-0 fs-5" style={{ maxWidth: '600px', lineHeight: 1.5 }}>
-          Your portfolio is performing at 98% occupancy this quarter. Three renewals are pending review.
-        </p>
+        <p className="text-muted mb-0 fs-5">You have {properties.length} properties listed.{rented} rented, {available} available.</p>
       </div>
 
       {/* Dynamic Stats Row */}
