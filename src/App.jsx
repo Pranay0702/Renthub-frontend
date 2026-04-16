@@ -24,8 +24,6 @@ import ForgotPasswordPage from './modules/auth/pages/ForgotPasswordPage'
 import ResetPasswordPage from './modules/auth/pages/ResetPasswordPage'
 import NotFoundPage from './shared/pages/NotFoundPage'
 
-
-
 const PrivateRoute = ({ children, role }) => {
   const { user, loading } = useAuth()
   if (loading) return (
@@ -61,8 +59,8 @@ const AppRoutes = () => (
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route path="*" element={<NotFoundPage />} />
-      <Route path="*" element={<Navigate to="/" />} />
-      
+      {/* <Route path="*" element={<Navigate to="/" />} /> */}
+
     </Routes>
     <ToastContainer position="bottom-right" autoClose={3000} theme="light" />
   </>
