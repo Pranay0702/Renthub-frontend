@@ -62,7 +62,7 @@ const AppRoutes = () => (
       {/* <Route path="*" element={<Navigate to="/" />} /> */}
 
     </Routes>
-    <ToastContainer position="bottom-right" autoClose={3000} theme="light" />
+    <ToastContainer position="bottom-right" autoClose={3000} theme="colored" />
   </>
 )
 

@@ -4,7 +4,11 @@ export default function PropertyCardSkeleton() {
   return (
     <div className="card shadow-sm overflow-hidden" style={{ borderRadius: 'var(--radius-xl)', border: '1px solid var(--border-light)', height: '100%' }} aria-hidden="true">
       <div className="placeholder-glow">
+<<<<<<< HEAD
         <div className="placeholder w-100" style={{ height: '230px', backgroundColor: '#e2e8f0', opacity: 0.6 }}></div>
+=======
+        <div className="placeholder w-100" style={{ height: '240px', backgroundColor: '#e2e8f0', opacity: 0.6 }}></div>
+>>>>>>> 10c0337 (UI changes and refinemant for property page)
       </div>
       <div className="card-body p-4 placeholder-glow d-flex flex-column">
         <div className="placeholder col-9 rounded mb-3" style={{ height: '1.25rem', backgroundColor: '#e2e8f0', opacity: 0.6 }}></div>
