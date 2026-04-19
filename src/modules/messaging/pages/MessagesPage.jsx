@@ -181,7 +181,39 @@ export default function MessagesPage() {
                     </div>
                     </div>
                 </div>
-                <button className="btn btn-sm btn-light rounded-circle shadow-sm" style={{ width: 36, height: 36 }}><i className="bi bi-three-dots-vertical"/></button>
+                <div className="dropdown">
+                  <button
+                    className="btn btn-sm btn-light rounded-circle shadow-sm dropdown-toggle"
+                    style={{ width: 36, height: 36, padding: 0, border: 'none' }}
+                    data-bs-toggle="dropdown"
+                    aria-expanded="false"
+                  >
+                    <i className="bi bi-three-dots-vertical" />
+                  </button>
+                  <ul className="dropdown-menu dropdown-menu-end shadow border-0 rounded-3" style={{ minWidth: 180 }}>
+                    <li>
+                      <button
+                        className="dropdown-item py-2 fw-medium d-flex align-items-center gap-2"
+                        onClick={() => navigate(`/properties/${selected.propertyId}`)}
+                      >
+                        <i className="bi bi-house-door text-primary" /> View Property
+                      </button>
+                    </li>
+                    <li><hr className="dropdown-divider" /></li>
+                    <li>
+                      <button
+                        className="dropdown-item py-2 fw-medium text-danger d-flex align-items-center gap-2"
+                        onClick={() => {
+                          if (window.confirm('Clear this conversation from view?')) {
+                            setThread([])
+                          }
+                        }}
+                      >
+                        <i className="bi bi-trash" /> Clear conversation
+                      </button>
+                    </li>
+                  </ul>
+                </div>
               </div>
 
               {/* Messages */}
@@ -236,7 +268,6 @@ export default function MessagesPage() {
               {/* Input */}
               <div className="p-3 bg-white z-1 border-top" style={{ borderColor: 'var(--border-light)' }}>
                 <form onSubmit={handleSend} className="d-flex align-items-center gap-2 bg-light rounded-pill p-2 border" style={{ borderColor: 'var(--border-light)' }}>
-                    <button type="button" className="btn btn-link text-muted" style={{ textDecoration: 'none' }}><i className="bi bi-paperclip fs-5"/></button>
                     <input
                         type="text"
                         className="form-control border-0 bg-transparent shadow-none"
