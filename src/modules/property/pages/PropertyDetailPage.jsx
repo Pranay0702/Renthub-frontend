@@ -35,15 +35,20 @@ const getAmenityIcon = (name) => {
 function ReviewSection({ propertyId }) {
    const { user } = useAuth()
    const [reviews, setReviews] = useState([])
-   const [form, setForm] = useState({ rating: 5, comment: '' })
+   const [form, setForm] = useState({ rating: 0, comment: '' })
    const [submitting, setSubmitting] = useState(false)
    const [revLoading, setRevLoading] = useState(true)
 
    useEffect(() => {
       api.get(`/reviews/property/${propertyId}`)
          .then(res => {
-            const data = res.data.data || res.data;
-            setReviews(data.content || (Array.isArray(data) ? data : []));
+            const data = res.data.data || res.data
+            // response shape: { reviews: [], averageRating: N }
+            if (data && Array.isArray(data.reviews)) {
+               setReviews(data.reviews)
+            } else {
+               setReviews(data.content || (Array.isArray(data) ? data : []))
+            }
          })
          .catch(() => { })
          .finally(() => setRevLoading(false))
@@ -56,12 +61,13 @@ function ReviewSection({ propertyId }) {
 
    const handleSubmit = async (e) => {
       e.preventDefault()
+      if (form.rating < 1) return toast.error('Please select at least 1 star')
       if (!form.comment.trim()) return toast.error('Please write a comment')
       setSubmitting(true)
       try {
          const res = await api.post('/reviews', { propertyId: Number(propertyId), ...form })
          setReviews(prev => [res.data.data, ...prev])
-         setForm({ rating: 5, comment: '' })
+         setForm({ rating: 0, comment: '' })
          toast.success('Review submitted!')
       } catch (err) {
          toast.error(err.response?.data?.message || 'Failed to submit review')
@@ -218,7 +224,7 @@ function ExpandableDescription({ text }) {
 // ── Main Page ────────────────────────────────────────────────────
 export default function PropertyDetailPage() {
    const { id } = useParams()
-   const { user } = useAuth()
+   const { user, isLandlord } = useAuth()
    const navigate = useNavigate()
 
    const [property, setProperty] = useState(null)
@@ -228,6 +234,13 @@ export default function PropertyDetailPage() {
    const [isSaved, setIsSaved] = useState(false)
    const [activeImg, setActiveImg] = useState(0)
    const [show360Modal, setShow360Modal] = useState(false)
+   const [showAllPhotos, setShowAllPhotos] = useState(false)
+   const thumbnailRef = React.useRef(null)
+   const [showMsgModal, setShowMsgModal] = useState(false)
+   const [msgText, setMsgText] = useState('')
+   const [msgSending, setMsgSending] = useState(false)
+   const [msgCount, setMsgCount] = useState(0) // messages sent so far in this convo
+   const isOwner = isLandlord() && property?.landlordId === user?.id
 
    useEffect(() => {
       window.scrollTo(0, 0)
@@ -236,6 +249,56 @@ export default function PropertyDetailPage() {
          .catch(() => toast.error('Property not found'))
          .finally(() => setLoading(false))
    }, [id])
+
+   // Fetch saved state once property is loaded and user is logged in
+   useEffect(() => {
+      if (!user || !id) return
+      api.get(`/favorites/check/${id}`)
+         .then(res => setIsSaved(res.data.data))
+         .catch(() => {})
+   }, [id, user])
+
+   // Load how many messages student already sent to this landlord about this property
+   useEffect(() => {
+      if (!user || !property) return
+      if (user.role !== 'STUDENT') return
+      api.get('/messages/conversation', {
+         params: { propertyId: property.id, otherUserId: property.landlordId }
+      })
+         .then(res => {
+            const sent = (res.data.data || []).filter(m => m.senderId === user.id).length
+            setMsgCount(sent)
+         })
+         .catch(() => {})
+   }, [user, property])
+
+   const handleOpenMsg = () => {
+      if (!user) return navigate('/login')
+      setShowMsgModal(true)
+   }
+
+   const MAX_INITIAL = 2
+
+   const handleSendMsg = async () => {
+      if (!msgText.trim()) return
+      if (msgCount >= MAX_INITIAL) return
+      setMsgSending(true)
+      try {
+         await api.post('/messages', {
+            receiverId: property.landlordId,
+            propertyId: property.id,
+            content: msgText.trim(),
+         })
+         setMsgCount(prev => prev + 1)
+         setMsgText('')
+         toast.success('Message sent!')
+         if (msgCount + 1 >= MAX_INITIAL) {
+            setTimeout(() => { setShowMsgModal(false); navigate('/messages') }, 1200)
+         }
+      } catch (err) {
+         toast.error(err.response?.data?.message || 'Failed to send message')
+      } finally { setMsgSending(false) }
+   }
 
    const handleSave = async () => {
       if (!user) return navigate('/login')
@@ -348,7 +411,11 @@ export default function PropertyDetailPage() {
 
                   {normalImages.length > 1 && (
                      <div className="position-absolute bottom-0 end-0 p-4 d-md-none">
-                        <button className="btn btn-light rounded-pill px-4 py-2 fw-bold shadow-sm" style={{ fontSize: '0.9rem' }}>
+                        <button
+                           className="btn btn-light rounded-pill px-4 py-2 fw-bold shadow-sm"
+                           style={{ fontSize: '0.9rem' }}
+                           onClick={() => { setShowAllPhotos(true); setTimeout(() => thumbnailRef.current?.scrollIntoView({ behavior: 'smooth' }), 100) }}
+                        >
                            <i className="bi bi-images me-2" /> Show all photos
                         </button>
                      </div>
@@ -374,7 +441,11 @@ export default function PropertyDetailPage() {
                         onMouseOut={e => e.target.style.transform = 'scale(1)'} alt="Side 2" />
                      {normalImages.length > 3 && (
                         <div className="position-absolute bottom-0 end-0 p-4">
-                           <button className="btn btn-light rounded-pill px-4 py-2 fw-bold shadow-sm" style={{ fontSize: '0.9rem' }}>
+                           <button
+                              className="btn btn-light rounded-pill px-4 py-2 fw-bold shadow-sm"
+                              style={{ fontSize: '0.9rem' }}
+                              onClick={() => { setShowAllPhotos(true); setTimeout(() => thumbnailRef.current?.scrollIntoView({ behavior: 'smooth' }), 100) }}
+                           >
                               <i className="bi bi-images me-2" /> +{normalImages.length - 3} photos
                            </button>
                         </div>
@@ -383,9 +454,9 @@ export default function PropertyDetailPage() {
                </div>
             </div>
 
-            {/* Thumbnail strip (if a lot of images on small screens) */}
-            {normalImages.length > 3 && (
-               <div className="d-flex d-md-none gap-2 mt-3 overflow-auto pb-2 px-1">
+            {/* Thumbnail strip — shown on mobile or when "Show all photos" is clicked */}
+            {(showAllPhotos || normalImages.length > 3) && (
+               <div ref={thumbnailRef} className="d-flex gap-2 mt-3 overflow-auto pb-2 px-1">
                   {normalImages.map((img, i) => (
                      <img
                         key={i}
@@ -497,8 +568,8 @@ export default function PropertyDetailPage() {
                      </div>
                   )}
 
-                  {/* Reviews */}
-                  <ReviewSection propertyId={id} />
+                  {/* Reviews — students only */}
+                  {!isLandlord() && <ReviewSection propertyId={id} />}
                </div>
 
                {/* ── RIGHT SIDEBAR ── */}
@@ -516,48 +587,52 @@ export default function PropertyDetailPage() {
                         </div>
 
                         {/* Booking form fields */}
-                        <div className="rounded-4 mb-4 p-3 border" style={{ background: '#f8fafc', borderColor: '#e2e8f0' }}>
-                           <div className="pb-3 mb-3 border-bottom" style={{ borderColor: '#e2e8f0' }}>
-                              <label className="text-muted fw-bolder text-uppercase d-block mb-2 ps-1" style={{ fontSize: '0.65rem', letterSpacing: '1px' }}>Lease Start Date</label>
-                              <input
-                                 type="date"
-                                 className="bg-transparent border-0 text-dark w-100 p-0 ps-1 fw-bold"
-                                 min={new Date().toISOString().split('T')[0]}
-                                 value={bookingForm.moveInDate}
-                                 onChange={e => setBookingForm(p => ({ ...p, moveInDate: e.target.value }))}
-                                 style={{ outline: 'none', boxShadow: 'none', fontSize: '1rem', fontFamily: 'Outfit' }}
-                              />
+                        {!isLandlord() && (
+                           <div className="rounded-4 mb-4 p-3 border" style={{ background: '#f8fafc', borderColor: '#e2e8f0' }}>
+                              <div className="pb-3 mb-3 border-bottom" style={{ borderColor: '#e2e8f0' }}>
+                                 <label className="text-muted fw-bolder text-uppercase d-block mb-2 ps-1" style={{ fontSize: '0.65rem', letterSpacing: '1px' }}>Lease Start Date</label>
+                                 <input
+                                    type="date"
+                                    className="bg-transparent border-0 text-dark w-100 p-0 ps-1 fw-bold"
+                                    min={new Date().toISOString().split('T')[0]}
+                                    value={bookingForm.moveInDate}
+                                    onChange={e => setBookingForm(p => ({ ...p, moveInDate: e.target.value }))}
+                                    style={{ outline: 'none', boxShadow: 'none', fontSize: '1rem', fontFamily: 'Outfit' }}
+                                 />
+                              </div>
+                              <div className="pb-1">
+                                 <label className="text-muted fw-bolder text-uppercase d-block mb-2 ps-1" style={{ fontSize: '0.65rem', letterSpacing: '1px' }}>Duration</label>
+                                 <select
+                                    className="bg-transparent border-0 text-dark w-100 p-0 ps-1 fw-bold form-select form-select-sm"
+                                    value={bookingForm.duration}
+                                    onChange={e => setBookingForm(p => ({ ...p, duration: e.target.value }))}
+                                    style={{ outline: 'none', boxShadow: 'none', fontSize: '1rem', fontFamily: 'Outfit', backgroundPosition: 'right 0 center' }}
+                                 >
+                                    <option value="12 Months">12 Months</option>
+                                    <option value="6 Months">6 Months</option>
+                                    <option value="3 Months">3 Months</option>
+                                    <option value="Flexible">Flexible</option>
+                                 </select>
+                              </div>
                            </div>
-                           <div className="pb-1">
-                              <label className="text-muted fw-bolder text-uppercase d-block mb-2 ps-1" style={{ fontSize: '0.65rem', letterSpacing: '1px' }}>Duration</label>
-                              <select
-                                 className="bg-transparent border-0 text-dark w-100 p-0 ps-1 fw-bold form-select form-select-sm"
-                                 value={bookingForm.duration}
-                                 onChange={e => setBookingForm(p => ({ ...p, duration: e.target.value }))}
-                                 style={{ outline: 'none', boxShadow: 'none', fontSize: '1rem', fontFamily: 'Outfit', backgroundPosition: 'right 0 center' }}
-                              >
-                                 <option value="12 Months">12 Months</option>
-                                 <option value="6 Months">6 Months</option>
-                                 <option value="3 Months">3 Months</option>
-                                 <option value="Flexible">Flexible</option>
-                              </select>
-                           </div>
-                        </div>
+                        )}
 
-                        <button
-                           className="btn w-100 fw-bolder text-white py-3 rounded-pill mb-4 shadow"
-                           style={{ background: 'linear-gradient(to right, var(--primary), var(--primary-dark))', fontSize: '1.1rem', letterSpacing: '0.5px', transition: 'transform 0.2s', border: 'none' }}
-                           onMouseOver={e => e.currentTarget.style.transform = 'scale(1.02)'}
-                           onMouseOut={e => e.currentTarget.style.transform = 'scale(1)'}
-                           onClick={handleBooking}
-                           disabled={bookingLoading || property.status !== 'AVAILABLE'}
-                        >
-                           {bookingLoading
-                              ? <><span className="spinner-border spinner-border-sm me-2" /> Processing...</>
-                              : property.status !== 'AVAILABLE'
-                                 ? 'Currently Unavailable'
-                                 : 'Request to Lease'}
-                        </button>
+                        {!isLandlord() && (
+                           <button
+                              className="btn w-100 fw-bolder text-white py-3 rounded-pill mb-4 shadow"
+                              style={{ background: 'linear-gradient(to right, var(--primary), var(--primary-dark))', fontSize: '1.1rem', letterSpacing: '0.5px', transition: 'transform 0.2s', border: 'none' }}
+                              onMouseOver={e => e.currentTarget.style.transform = 'scale(1.02)'}
+                              onMouseOut={e => e.currentTarget.style.transform = 'scale(1)'}
+                              onClick={handleBooking}
+                              disabled={bookingLoading || property.status !== 'AVAILABLE'}
+                           >
+                              {bookingLoading
+                                 ? <><span className="spinner-border spinner-border-sm me-2" /> Processing...</>
+                                 : property.status !== 'AVAILABLE'
+                                    ? 'Currently Unavailable'
+                                    : 'Request to Lease'}
+                           </button>
+                        )}
 
                         <div className="text-center text-muted small fw-medium mb-4 d-flex align-items-center justify-content-center gap-1">
                            <i className="bi bi-info-circle" /> Lease requests are subject to approval.
@@ -577,23 +652,41 @@ export default function PropertyDetailPage() {
                                  </div>
                               </div>
                            </div>
-                           <Link to="/messages" className="btn btn-light rounded-circle shadow-sm border d-flex align-items-center justify-content-center p-0 hover-lift"
-                              style={{ width: 44, height: 44, color: 'var(--primary)', borderColor: 'var(--border-light)' }}>
-                              <i className="bi bi-chat-left-dots-fill" />
-                           </Link>
+                           {!isLandlord() && (
+                              <button
+                                 id="btn-message-landlord"
+                                 className="btn btn-light rounded-circle shadow-sm border d-flex align-items-center justify-content-center p-0 hover-lift"
+                                 style={{ width: 44, height: 44, color: 'var(--primary)', borderColor: 'var(--border-light)', flexShrink: 0 }}
+                                 title="Message landlord"
+                                 onClick={handleOpenMsg}
+                              >
+                                 <i className="bi bi-chat-left-dots-fill" />
+                              </button>
+                           )}
                         </div>
                      </div>
 
                      {/* Out-of-card Actions */}
                      <div className="d-flex gap-3 justify-content-center">
-                        <button
-                           className="btn bg-white rounded-pill fw-bold py-3 flex-grow-1 border shadow-sm d-flex align-items-center justify-content-center gap-2 hover-lift"
-                           style={{ color: isSaved ? 'var(--danger)' : 'var(--text-main)', borderColor: isSaved ? '#fecaca' : 'var(--border-light)', transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)' }}
-                           onClick={handleSave}
-                        >
-                           <i className={`bi ${isSaved ? 'bi-heart-fill' : 'bi-heart'}`} style={{ color: isSaved ? 'var(--danger)' : 'var(--text-muted)' }} />
-                           {isSaved ? 'Saved' : 'Save'}
-                        </button>
+                        {!isLandlord() && (
+                           <button
+                              className="btn bg-white rounded-pill fw-bold py-3 flex-grow-1 border shadow-sm d-flex align-items-center justify-content-center gap-2 hover-lift"
+                              style={{ color: isSaved ? 'var(--danger)' : 'var(--text-main)', borderColor: isSaved ? '#fecaca' : 'var(--border-light)', transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)' }}
+                              onClick={handleSave}
+                           >
+                              <i className={`bi ${isSaved ? 'bi-heart-fill' : 'bi-heart'}`} style={{ color: isSaved ? 'var(--danger)' : 'var(--text-muted)' }} />
+                              {isSaved ? 'Saved' : 'Save'}
+                           </button>
+                        )}
+                        {isOwner && (
+                           <button
+                              className="btn bg-white rounded-pill fw-bold py-3 flex-grow-1 border shadow-sm d-flex align-items-center justify-content-center gap-2 hover-lift"
+                              style={{ color: 'var(--primary)', borderColor: 'var(--primary-light)' }}
+                              onClick={() => navigate(`/landlord/properties/${property.id}/edit`)}
+                           >
+                              <i className="bi bi-pencil-square" /> Edit Listing
+                           </button>
+                        )}
                         <button
                            className="btn bg-white rounded-pill fw-bold py-3 flex-grow-1 border shadow-sm d-flex align-items-center justify-content-center gap-2 hover-lift"
                            style={{ borderColor: 'var(--border-light)', color: 'var(--text-main)', transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)' }}
@@ -611,6 +704,100 @@ export default function PropertyDetailPage() {
          <div className="bg-white border-top pb-5">
             <SimilarProperties propertyId={id} type={property.type} city={property.city} />
          </div>
+
+         {/* ── DM MESSAGE MODAL (Instagram-style) ── */}
+         {showMsgModal && (
+            <div
+               className="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center"
+               style={{ background: 'rgba(10,15,30,0.65)', zIndex: 1060, backdropFilter: 'blur(6px)' }}
+               onClick={e => e.target === e.currentTarget && setShowMsgModal(false)}
+            >
+               <div
+                  className="bg-white rounded-4 shadow-lg p-0 overflow-hidden animate-fade-up"
+                  style={{ width: '100%', maxWidth: 420, border: '1px solid var(--border-light)' }}
+               >
+                  {/* Modal header */}
+                  <div className="d-flex align-items-center justify-content-between px-4 py-3 border-bottom" style={{ borderColor: 'var(--border-light)' }}>
+                     <div className="d-flex align-items-center gap-3">
+                        <div className="rounded-circle text-white d-flex align-items-center justify-content-center fw-bold shadow-sm"
+                           style={{ width: 38, height: 38, fontSize: '0.95rem', background: 'var(--primary)', flexShrink: 0 }}>
+                           {(property.landlordName || 'L').charAt(0)}
+                        </div>
+                        <div>
+                           <div className="fw-bold" style={{ fontFamily: 'Outfit', fontSize: '1rem', color: 'var(--secondary)' }}>
+                              {property.landlordName || 'Landlord'}
+                           </div>
+                           <div className="text-muted" style={{ fontSize: '0.78rem' }}>
+                              <i className="bi bi-building me-1" />{property.title}
+                           </div>
+                        </div>
+                     </div>
+                     <button className="btn btn-link text-muted p-1" style={{ lineHeight: 1 }} onClick={() => setShowMsgModal(false)}>
+                        <i className="bi bi-x-lg" style={{ fontSize: '1.1rem' }} />
+                     </button>
+                  </div>
+
+                  {/* Cap warning banner */}
+                  {msgCount === 0 && (
+                     <div className="px-4 pt-4 pb-2">
+                        <div className="rounded-3 p-3 d-flex gap-2 align-items-start" style={{ background: '#f0f4ff', border: '1px solid #c7d7ff' }}>
+                           <i className="bi bi-shield-lock-fill mt-1" style={{ color: 'var(--primary)', flexShrink: 0 }} />
+                           <div style={{ fontSize: '0.83rem', color: 'var(--secondary)', lineHeight: 1.5 }}>
+                              <strong>Message request</strong> — You can send up to <strong>2 messages</strong> before the landlord responds. Keep it brief and respectful.
+                           </div>
+                        </div>
+                     </div>
+                  )}
+
+                  {msgCount >= MAX_INITIAL ? (
+                     <div className="px-4 py-5 text-center">
+                        <i className="bi bi-hourglass-split fs-1 mb-3" style={{ color: 'var(--primary)' }} />
+                        <div className="fw-bold mb-2" style={{ fontFamily: 'Outfit', fontSize: '1.05rem' }}>Waiting for a reply</div>
+                        <div className="text-muted" style={{ fontSize: '0.9rem' }}>
+                           You've reached the 2-message limit. The landlord must respond before you can send more.
+                        </div>
+                        <button className="btn btn-primary rounded-pill px-4 py-2 mt-4 fw-bold shadow-sm" onClick={() => { setShowMsgModal(false); navigate('/messages') }}>
+                           <i className="bi bi-chat-dots me-2" />View in Messages
+                        </button>
+                     </div>
+                  ) : (
+                     <div className="px-4 pb-4 pt-3">
+                        {/* Progress dots */}
+                        <div className="d-flex gap-2 align-items-center mb-3">
+                           {[0, 1].map(i => (
+                              <div key={i} className="rounded-pill flex-grow-1" style={{ height: 4, background: i < msgCount ? 'var(--primary)' : 'var(--border-light)', transition: 'background 0.3s' }} />
+                           ))}
+                           <span className="text-muted ms-1" style={{ fontSize: '0.78rem', whiteSpace: 'nowrap' }}>{msgCount}/2 sent</span>
+                        </div>
+
+                        <textarea
+                           className="form-control rounded-3 border shadow-none mb-3"
+                           rows={3}
+                           placeholder={msgCount === 0 ? 'Hi! I\'m interested in this property…' : 'One more message before the landlord replies…'}
+                           value={msgText}
+                           onChange={e => setMsgText(e.target.value)}
+                           maxLength={300}
+                           style={{ resize: 'none', fontSize: '0.95rem', borderColor: 'var(--border-light)', background: '#f8fafc' }}
+                           onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) handleSendMsg() }}
+                        />
+                        <div className="d-flex justify-content-between align-items-center">
+                           <span className="text-muted" style={{ fontSize: '0.78rem' }}>{msgText.length}/300 · Ctrl+Enter to send</span>
+                           <button
+                              id="btn-send-message"
+                              className="btn btn-primary rounded-pill px-4 py-2 fw-bold shadow-sm d-flex align-items-center gap-2"
+                              onClick={handleSendMsg}
+                              disabled={msgSending || !msgText.trim()}
+                           >
+                              {msgSending
+                                 ? <span className="spinner-border spinner-border-sm" />
+                                 : <><i className="bi bi-send-fill" /> Send</>}
+                           </button>
+                        </div>
+                     </div>
+                  )}
+               </div>
+            </div>
+         )}
 
          {/* ── IMMERSIVE 360 MODAL ── */}
          {show360Modal && (
