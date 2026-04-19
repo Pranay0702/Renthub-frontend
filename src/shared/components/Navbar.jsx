@@ -9,6 +9,23 @@ export default function Navbar() {
   const navigate = useNavigate()
   const location = useLocation()
 
+  const [showNavbar, setShowNavbar] = useState(true)
+  const [lastScrollY, setLastScrollY] = useState(0)
+
+  useEffect(() => {
+    const handleScroll = () => {
+      const currentScrollY = window.scrollY
+      if (currentScrollY > 80 && currentScrollY > lastScrollY) {
+        setShowNavbar(false)
+      } else {
+        setShowNavbar(true)
+      }
+      setLastScrollY(currentScrollY)
+    }
+    window.addEventListener('scroll', handleScroll, { passive: true })
+    return () => window.removeEventListener('scroll', handleScroll)
+  }, [lastScrollY])
+
   const handleLogout = () => { logout(); navigate('/') }
   
   const getLinkClass = (path) => {
@@ -32,7 +49,7 @@ useEffect(() => {
 }, [user])
 
   return (
-    <nav className="rh-navbar navbar navbar-expand-lg">
+    <nav className={`rh-navbar navbar navbar-expand-lg ${showNavbar ? '' : 'navbar-hidden'}`}>
       <div className="container">
         <Link className="rh-brand" to="/">
           <i className="bi bi-houses-fill me-2" style={{ color: 'var(--primary)' }} />
@@ -142,9 +159,9 @@ useEffect(() => {
                     </li>
                     <li><hr className="dropdown-divider my-2 border-light" /></li>
                     <li>
-                      <Link className="dropdown-item d-flex align-items-center gap-3 px-3 py-3 rounded-3 text-secondary" to="/profile">
+                      <Link className="dropdown-item d-flex align-items-center gap-3 px-3 py-3 rounded-3 profile-link" to="/profile">
                         <i className="bi bi-person-circle fs-5" style={{ color: 'var(--primary)' }}/>
-                        <span className="fw-bold">Profile & Settings</span>
+                        <span className="fw-bold" style={{ color: 'var(--text-main)' }}>Profile & Settings</span>
                       </Link>
                     </li>
                     <li>
