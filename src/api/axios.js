@@ -14,7 +14,11 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (res) => res,
   (err) => {
-    if (err.response?.status === 401) {
+    const isUnauthorized = err.response?.status === 401 || err.response?.status === 403;
+    const isJwtError = err.response?.data?.message?.toLowerCase().includes('jwt expired');
+    const isServerJwtError = err.response?.status === 500 && (isJwtError || err.response?.data?.error === 'Unauthorized');
+
+    if (isUnauthorized || isJwtError || isServerJwtError) {
       localStorage.clear()
       window.location.href = '/login'
     }

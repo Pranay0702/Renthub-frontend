@@ -85,6 +85,26 @@
   .border-light {
     border-color: var(--border-light) !important;
   }
+
+  /* Dropdown Dark Mode Fixes */
+  .dropdown-menu {
+    background-color: var(--bg-surface);
+    border: 1px solid rgba(255, 255, 255, 0.1) !important;
+    box-shadow: var(--shadow-lg) !important;
+  }
+
+  .dropdown-item {
+    color: var(--text-main);
+  }
+
+  .dropdown-item:hover, .dropdown-item:focus {
+    background-color: var(--border-light);
+    color: var(--text-main);
+  }
+
+  .dropdown-item.text-danger:hover {
+    background-color: rgba(239, 68, 68, 0.1);
+  }
 }
 
 [data-theme="dark"] .auth-card {
@@ -205,13 +225,21 @@ body {
   position: sticky;
   top: 0;
   z-index: 1030;
-  padding: 1rem 0;
-  transition: var(--transition-normal);
-  background: var(--bg-main) !important;
+  padding: 0.8rem 0;
+  transition: top 0.4s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.3s ease, box-shadow 0.3s ease;
+  background: rgba(255, 255, 255, 0.85) !important;
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  border-bottom: 1px solid var(--border-light);
-  box-shadow: var(--shadow-sm);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+[data-theme="dark"] .rh-navbar {
+  background: rgba(15, 23, 42, 0.85) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.rh-navbar.navbar-hidden {
+  top: -100px;
 }
 
 .rh-brand {
@@ -797,6 +825,11 @@ body {
 .price-marker-wrapper {
   transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
   z-index: 500 !important;
+}
+
+/* Hide Leaflet Attribution */
+.leaflet-control-attribution {
+  display: none !important;
 }
 
 .price-marker-bubble {
