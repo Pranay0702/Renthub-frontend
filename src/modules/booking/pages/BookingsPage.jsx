@@ -19,6 +19,8 @@ export default function BookingsPage({ landlord }) {
 
   const handleStatusUpdate = async (id, status, e) => {
     e.stopPropagation()
+    const label = status === 'APPROVED' ? 'approve' : 'reject'
+    if (!window.confirm(`Are you sure you want to ${label} this booking request?`)) return
     setUpdatingId(id)
     try {
       const res = await api.patch(`/bookings/${id}/status`, null, { params: { status } })
