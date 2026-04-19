@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useRef } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '@/modules/auth/context/AuthContext'
 import { useState, useEffect } from 'react'
@@ -11,6 +11,9 @@ export default function Navbar() {
 
   const [showNavbar, setShowNavbar] = useState(true)
   const [lastScrollY, setLastScrollY] = useState(0)
+  const [showNotifPopup, setShowNotifPopup] = useState(false)
+  const [notifList, setNotifList] = useState([])
+  const notifRef = useRef(null)
 
   useEffect(() => {
     const handleScroll = () => {
@@ -47,6 +50,25 @@ useEffect(() => {
   const interval = setInterval(fetchCount, 30000) 
   return () => clearInterval(interval)
 }, [user])
+
+  // Fetch full list when popup opens
+  useEffect(() => {
+    if (!showNotifPopup || !user) return
+    api.get('/notifications')
+      .then(res => setNotifList(res.data.data || []))
+      .catch(() => {})
+  }, [showNotifPopup, user])
+
+  // Close popup on outside click
+  useEffect(() => {
+    const handler = (e) => {
+      if (notifRef.current && !notifRef.current.contains(e.target)) {
+        setShowNotifPopup(false)
+      }
+    }
+    document.addEventListener('mousedown', handler)
+    return () => document.removeEventListener('mousedown', handler)
+  }, [])
 
   return (
     <nav className={`rh-navbar navbar navbar-expand-lg ${showNavbar ? '' : 'navbar-hidden'}`}>
@@ -119,15 +141,85 @@ useEffect(() => {
                   </>
                 )}
                 {user && (
-                  <li className="nav-item">
-                    <Link to="/notifications" className="btn position-relative p-2" style={{ color: 'var(--secondary)' }}>
+                  <li className="nav-item position-relative" ref={notifRef}>
+                    <button
+                      className="btn position-relative p-2"
+                      style={{ color: 'var(--secondary)' }}
+                      onClick={() => setShowNotifPopup(p => !p)}
+                      aria-label="Notifications"
+                    >
                       <i className="bi bi-bell-fill fs-5" />
                       {unreadCount > 0 && (
                         <span className="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger" style={{ fontSize: '0.65rem' }}>
                           {unreadCount > 9 ? '9+' : unreadCount}
                         </span>
                       )}
-                    </Link>
+                    </button>
+
+                    {showNotifPopup && (
+                      <div className="position-absolute end-0 mt-2 shadow-lg animate-fade-up" style={{ width: 360, background: 'var(--bg-surface)', borderRadius: 'var(--radius-xl)', border: '1px solid var(--border-light)', zIndex: 1050 }}>
+                        {/* Header */}
+                        <div className="d-flex justify-content-between align-items-center px-4 py-3 border-bottom" style={{ borderColor: 'var(--border-light)' }}>
+                          <span className="fw-bolder" style={{ fontFamily: 'Outfit', fontSize: '1rem', color: 'var(--secondary)' }}>
+                            Notifications {unreadCount > 0 && <span className="badge rounded-pill bg-danger ms-1" style={{ fontSize: '0.65rem' }}>{unreadCount}</span>}
+                          </span>
+                          <button className="btn btn-link p-0 text-muted" style={{ fontSize: '0.8rem', textDecoration: 'none' }} onClick={() => { setShowNotifPopup(false); navigate('/notifications') }}>
+                            View all
+                          </button>
+                        </div>
+
+                        {/* Notification list */}
+                        <div style={{ maxHeight: 340, overflowY: 'auto' }}>
+                          {notifList.length === 0 ? (
+                            <div className="text-center py-4 text-muted" style={{ fontSize: '0.9rem' }}>
+                              <i className="bi bi-bell-slash d-block mb-2 fs-3 opacity-50" />
+                              No notifications yet
+                            </div>
+                          ) : notifList.slice(0, 5).map(n => {
+                            const getRoute = (type) => {
+                              if (!type) return '/notifications'
+                              if (type.startsWith('BOOKING')) return user?.role === 'LANDLORD' ? '/landlord/bookings' : '/student/bookings'
+                              if (type === 'NEW_MESSAGE') return '/messages'
+                              return '/notifications'
+                            }
+                            const iconMap = {
+                              BOOKING_REQUEST: { icon: 'bi-calendar-check', color: '#4f46e5' },
+                              BOOKING_APPROVED: { icon: 'bi-check-circle-fill', color: '#059669' },
+                              BOOKING_REJECTED: { icon: 'bi-x-circle-fill', color: '#dc2626' },
+                              BOOKING_CANCELLED: { icon: 'bi-dash-circle-fill', color: '#d97706' },
+                              NEW_MESSAGE: { icon: 'bi-chat-dots-fill', color: 'var(--primary)' },
+                            }
+                            const ic = iconMap[n.type] || { icon: 'bi-bell-fill', color: 'var(--primary)' }
+                            return (
+                              <button
+                                key={n.id}
+                                className="w-100 text-start border-0 d-flex align-items-start gap-3 px-4 py-3 border-bottom"
+                                style={{ background: n.read ? 'transparent' : 'var(--primary-light)', borderColor: 'var(--border-light)', cursor: 'pointer', transition: 'background 0.15s' }}
+                                onClick={() => { setShowNotifPopup(false); navigate(getRoute(n.type)) }}
+                                onMouseOver={e => !n.read || (e.currentTarget.style.background = '#f1f5f9')}
+                                onMouseOut={e => e.currentTarget.style.background = n.read ? 'transparent' : 'var(--primary-light)'}
+                              >
+                                <div className="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0" style={{ width: 36, height: 36, background: ic.color + '22', color: ic.color }}>
+                                  <i className={`bi ${ic.icon}`} style={{ fontSize: '0.95rem' }} />
+                                </div>
+                                <div className="flex-grow-1" style={{ overflow: 'hidden' }}>
+                                  <div className={`fw-bold text-truncate`} style={{ fontSize: '0.85rem', color: n.read ? 'var(--text-muted)' : 'var(--secondary)' }}>{n.title}</div>
+                                  <div className="text-muted text-truncate" style={{ fontSize: '0.78rem' }}>{n.message}</div>
+                                </div>
+                                {!n.read && <span className="bg-primary rounded-circle flex-shrink-0 mt-1" style={{ width: 8, height: 8 }} />}
+                              </button>
+                            )
+                          })}
+                        </div>
+
+                        {/* Footer */}
+                        <div className="px-4 py-3 border-top text-center" style={{ borderColor: 'var(--border-light)' }}>
+                          <button className="btn btn-sm btn-primary rounded-pill px-4 fw-bold" onClick={() => { setShowNotifPopup(false); navigate('/notifications') }}>
+                            <i className="bi bi-bell me-2" />View All Notifications
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </li>
                 )}
                 <li className="nav-item dropdown ms-lg-3 mt-2 mt-lg-0">
