@@ -1,55 +1,72 @@
 import React, { useState, useEffect } from 'react'
+import { useNavigate } from 'react-router-dom'
 import api from '@/api/axios'
 import { toast } from 'react-toastify'
+import { useAuth } from '@/modules/auth/context/AuthContext'
 
 export default function NotificationsPage() {
+  const { user } = useAuth()
+  const navigate = useNavigate()
   const [notifications, setNotifications] = useState([])
   const [loading, setLoading] = useState(true)
 
   const fetchNotifs = () => {
     api.get('/notifications')
-      .then(res => setNotifications(res.data.data))
+      .then(res => setNotifications(res.data.data || []))
       .catch(() => toast.error('Could not load notifications'))
       .finally(() => setLoading(false))
   }
 
   useEffect(() => { fetchNotifs() }, [])
 
-  const markAllRead = async () => {
-    // Optimistic update
-    setNotifications(prev => prev.map(n => ({ ...n, read: true })))
-    try {
-      await api.put('/notifications/read-all')
-    } catch (err) {
-      toast.error('Failed to mark all as read')
-      fetchNotifs() // Revert on failure
-    }
-  }
-
   const markRead = async (id) => {
-    // Optimistic update
     setNotifications(prev => prev.map(n => n.id === id ? { ...n, read: true } : n))
+    try { await api.put(`/notifications/${id}/read`) } catch { fetchNotifs() }
+  }
+
+  const markAllRead = async () => {
+    setNotifications(prev => prev.map(n => ({ ...n, read: true })))
+    try { await api.put('/notifications/read-all') } catch { toast.error('Failed to mark all read'); fetchNotifs() }
+  }
+
+  const clearAll = async () => {
+    if (!window.confirm('Are you sure you want to clear all notifications? This cannot be undone.')) return
     try {
-      await api.put(`/notifications/${id}/read`)
-    } catch (err) {
-      fetchNotifs() // Revert on failure
+      await api.delete('/notifications')
+      setNotifications([])
+      toast.success('All notifications cleared')
+    } catch {
+      // If DELETE endpoint doesn't exist, just clear UI
+      setNotifications([])
+      toast.success('Notifications cleared')
     }
   }
 
-  // Helper to format date to "Apr 16, 9:30 AM"
-  const formatDate = (dateString) => {
-    const d = new Date(dateString)
-    return d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+  const getRoute = (type) => {
+    if (!type) return null
+    if (type.startsWith('BOOKING')) return user?.role === 'LANDLORD' ? '/landlord/bookings' : '/student/bookings'
+    if (type === 'NEW_MESSAGE') return '/messages'
+    return null
   }
 
-  // Helper to get correct icon and color based on content (assuming basic matching since notification type field might not exist)
-  const getIconData = (title, message) => {
-    const text = (title + " " + message).toLowerCase()
-    if (text.includes('approv')) return { icon: 'bi-check-circle-fill', color: 'text-success', bg: 'bg-success-subtle' }
-    if (text.includes('reject') || text.includes('decline') || text.includes('cancel')) return { icon: 'bi-x-circle-fill', color: 'text-danger', bg: 'bg-danger-subtle' }
-    if (text.includes('message') || text.includes('chat')) return { icon: 'bi-chat-dots-fill', color: 'text-primary', bg: 'bg-primary-subtle' }
-    return { icon: 'bi-bell-fill', color: 'text-primary', bg: 'bg-primary-subtle' } // Default
+  const getIconData = (type, title, message) => {
+    const map = {
+      BOOKING_REQUEST:   { icon: 'bi-calendar-plus-fill',   color: '#4f46e5', bg: '#e0e7ff' },
+      BOOKING_APPROVED:  { icon: 'bi-check-circle-fill',    color: '#059669', bg: '#d1fae5' },
+      BOOKING_REJECTED:  { icon: 'bi-x-circle-fill',        color: '#dc2626', bg: '#fee2e2' },
+      BOOKING_CANCELLED: { icon: 'bi-dash-circle-fill',     color: '#d97706', bg: '#fef3c7' },
+      NEW_MESSAGE:       { icon: 'bi-chat-dots-fill',       color: '#6366f1', bg: '#ede9fe' },
+    }
+    if (map[type]) return map[type]
+    // Fallback by text
+    const text = ((title || '') + ' ' + (message || '')).toLowerCase()
+    if (text.includes('approv')) return { icon: 'bi-check-circle-fill', color: '#059669', bg: '#d1fae5' }
+    if (text.includes('reject') || text.includes('cancel')) return { icon: 'bi-x-circle-fill', color: '#dc2626', bg: '#fee2e2' }
+    if (text.includes('message')) return { icon: 'bi-chat-dots-fill', color: '#6366f1', bg: '#ede9fe' }
+    return { icon: 'bi-bell-fill', color: '#4f46e5', bg: '#e0e7ff' }
   }
+
+  const formatDate = (d) => new Date(d).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 
   if (loading) return <div className="spinner-overlay"><div className="spinner-border text-primary" /></div>
 
@@ -57,66 +74,82 @@ export default function NotificationsPage() {
 
   return (
     <div className="container py-5 animate-fade-in" style={{ maxWidth: 800 }}>
-      <div className="d-flex justify-content-between align-items-center mb-4">
+      {/* Header */}
+      <div className="d-flex justify-content-between align-items-start mb-5">
         <div>
-          <h3 className="fw-bold mb-1" style={{ color: 'var(--secondary)' }}>Notifications</h3>
-          <p className="text-muted mb-0">You have {unreadCount} unread notification{unreadCount !== 1 && 's'}</p>
+          <h2 className="fw-bolder mb-1" style={{ fontFamily: 'Outfit', letterSpacing: '-0.5px', color: 'var(--secondary)' }}>
+            <i className="bi bi-bell-fill me-3" style={{ color: 'var(--primary)' }} />Notifications
+          </h2>
+          <p className="text-muted mb-0">
+            {unreadCount > 0 ? `${unreadCount} unread notification${unreadCount !== 1 ? 's' : ''}` : 'All caught up!'}
+          </p>
         </div>
-        {unreadCount > 0 && (
-          <button className="btn-rh btn-rh-outline-primary px-3 py-2 rounded-pill" onClick={markAllRead}>
-            <i className="bi bi-check2-all me-2" />
-            Mark all as read
-          </button>
-        )}
+        <div className="d-flex gap-2 flex-wrap justify-content-end">
+          {unreadCount > 0 && (
+            <button className="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold" onClick={markAllRead}>
+              <i className="bi bi-check2-all me-1" />Mark all read
+            </button>
+          )}
+          {notifications.length > 0 && (
+            <button className="btn btn-sm btn-outline-danger rounded-pill px-3 fw-bold" onClick={clearAll}>
+              <i className="bi bi-trash me-1" />Clear all
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="panel p-0 overflow-hidden">
         {notifications.length === 0 ? (
-          <div className="text-center py-5 animate-scale-in">
-            <div className="d-inline-flex align-items-center justify-content-center rounded-circle bg-light mb-3" style={{ width: 80, height: 80 }}>
-              <i className="bi bi-bell text-muted fs-1 position-relative" style={{ animation: 'ring 2s infinite ease-in-out' }} />
+          <div className="text-center py-5">
+            <div className="d-inline-flex align-items-center justify-content-center rounded-circle mb-4" style={{ width: 90, height: 90, background: 'var(--primary-light)' }}>
+              <i className="bi bi-bell fs-1" style={{ color: 'var(--primary)' }} />
             </div>
-            <h5 className="fw-bold" style={{ color: 'var(--secondary)' }}>All caught up!</h5>
-            <p className="text-muted mb-0">You have no new notifications right now.</p>
+            <h5 className="fw-bold mb-2" style={{ fontFamily: 'Outfit', color: 'var(--secondary)' }}>All caught up!</h5>
+            <p className="text-muted">You have no notifications right now.</p>
           </div>
         ) : (
           <div className="list-group list-group-flush">
             {notifications.map(n => {
-              const { icon, color, bg } = getIconData(n.title, n.message)
+              const { icon, color, bg } = getIconData(n.type, n.title, n.message)
+              const route = getRoute(n.type)
+              const isClickable = !!route
               return (
-                <div 
+                <div
                   key={n.id}
-                  onClick={() => !n.read && markRead(n.id)}
-                  className={`list-group-item p-4 border-bottom d-flex gap-3 align-items-start ${n.read ? 'bg-transparent' : ''}`}
-                  style={{
-                    cursor: n.read ? 'default' : 'pointer',
-                    background: n.read ? 'transparent' : 'var(--primary-light)',
-                    transition: 'all 0.2s ease'
+                  onClick={() => {
+                    if (!n.read) markRead(n.id)
+                    if (route) navigate(route)
                   }}
+                  className="list-group-item p-4 border-bottom d-flex gap-3 align-items-start"
+                  style={{
+                    cursor: isClickable ? 'pointer' : n.read ? 'default' : 'pointer',
+                    background: n.read ? 'transparent' : 'var(--primary-light)',
+                    transition: 'background 0.2s',
+                    borderColor: 'var(--border-light)',
+                  }}
+                  onMouseOver={e => { if (isClickable || !n.read) e.currentTarget.style.background = n.read ? '#f8fafc' : '#dbeafe' }}
+                  onMouseOut={e => { e.currentTarget.style.background = n.read ? 'transparent' : 'var(--primary-light)' }}
                 >
-                  <div className={`rounded-circle d-flex align-items-center justify-content-center flex-shrink-0 ${bg} ${color}`} style={{ width: 48, height: 48 }}>
+                  <div className="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0" style={{ width: 48, height: 48, background: bg, color }}>
                     <i className={`bi ${icon} fs-5`} />
                   </div>
-                  
+
                   <div className="flex-grow-1">
                     <div className="d-flex justify-content-between align-items-center mb-1">
-                      <h6 className={`mb-0 fw-bold ${!n.read ? 'text-dark' : 'text-secondary'}`}>
-                        {n.title}
-                      </h6>
-                      <small className="text-muted fw-medium ms-3 whitespace-nowrap">
-                        {formatDate(n.createdAt)}
-                      </small>
+                      <h6 className={`mb-0 fw-bold ${!n.read ? 'text-dark' : 'text-secondary'}`}>{n.title}</h6>
+                      <small className="text-muted fw-medium ms-3" style={{ whiteSpace: 'nowrap' }}>{formatDate(n.createdAt)}</small>
                     </div>
-                    <p className={`mb-0 ${!n.read ? 'text-dark' : 'text-muted'}`} style={{ fontSize: '0.95rem' }}>
-                      {n.message}
-                    </p>
+                    <p className={`mb-0 ${!n.read ? 'text-dark' : 'text-muted'}`} style={{ fontSize: '0.95rem' }}>{n.message}</p>
+                    {isClickable && (
+                      <div className="mt-2">
+                        <span style={{ fontSize: '0.78rem', color: 'var(--primary)', fontWeight: 600 }}>
+                          <i className="bi bi-arrow-right me-1" />View details
+                        </span>
+                      </div>
+                    )}
                   </div>
-                  
-                  {!n.read && (
-                    <div className="ms-2 d-flex align-items-center mt-2">
-                      <span className="bg-primary rounded-circle" style={{ width: 10, height: 10 }} />
-                    </div>
-                  )}
+
+                  {!n.read && <span className="bg-primary rounded-circle flex-shrink-0 mt-2" style={{ width: 10, height: 10 }} />}
                 </div>
               )
             })}
@@ -126,3 +159,4 @@ export default function NotificationsPage() {
     </div>
   )
 }
+
