@@ -56,13 +56,13 @@ export default function StudentDashboard() {
     }
     
     favorites.forEach(f => {
-       const fd = new Date(f.createdAt || Date.now()).toDateString() // Failover if missing
+       const fd = new Date(f.createdAt || today.getTime()).toDateString() // Failover if missing
        const match = dataMap.find(d => d.rawDate === fd)
        if (match) match.saves += 1
     })
     
     bookings.forEach(b => {
-       const bd = new Date(b.createdAt || Date.now()).toDateString() // Failover if missing
+       const bd = new Date(b.createdAt || today.getTime()).toDateString() // Failover if missing
        const match = dataMap.find(d => d.rawDate === bd)
        if (match) match.applications += 1
     })
