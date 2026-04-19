@@ -8,10 +8,11 @@ import PropertyCard from '@/modules/property/components/PropertyCard'
 
 import 'leaflet/dist/leaflet.css'
 import L from 'leaflet'
-import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet'
+import { MapContainer, TileLayer, Marker } from 'react-leaflet'
 import icon from 'leaflet/dist/images/marker-icon.png'
 import iconShadow from 'leaflet/dist/images/marker-shadow.png'
 
+// Fix default Leaflet marker icon issues in React
 L.Marker.prototype.options.icon = L.icon({ iconUrl: icon, shadowUrl: iconShadow })
 
 // ── Amenity icon helper ──────────────────────────────────────────
@@ -136,8 +137,8 @@ function ReviewSection({ propertyId }) {
                               onClick={() => setForm(p => ({ ...p, rating: s }))}
                               className="btn p-0 border-0"
                               style={{ fontSize: '2rem', color: s <= form.rating ? '#f59e0b' : '#e2e8f0', transition: 'color 0.2s, transform 0.1s' }}
-                              onMouseOver={e=>e.currentTarget.style.transform='scale(1.1)'}
-                              onMouseOut={e=>e.currentTarget.style.transform='scale(1)'}>
+                              onMouseOver={e => e.currentTarget.style.transform = 'scale(1.1)'}
+                              onMouseOut={e => e.currentTarget.style.transform = 'scale(1)'}>
                               <i className={`bi bi-star${s <= form.rating ? '-fill' : ''}`} />
                            </button>
                         ))}
@@ -189,6 +190,27 @@ function SimilarProperties({ propertyId, type, city }) {
                </div>
             ))}
          </div>
+      </div>
+   )
+}
+
+// ── Expandable Description ───────────────────────────────────────
+function ExpandableDescription({ text }) {
+   const [expanded, setExpanded] = useState(false)
+   const LIMIT = 450
+   const isLong = text && text.length > LIMIT
+
+   return (
+      <div className="mb-5 pb-5 border-bottom">
+         <h3 className="fw-bolder text-dark mb-4" style={{ fontFamily: 'Outfit', fontSize: '1.75rem', letterSpacing: '-0.5px' }}>About this property</h3>
+         <p className="text-dark" style={{ fontSize: '1.1rem', lineHeight: 1.8, whiteSpace: 'pre-wrap', color: '#334155', fontWeight: 400 }}>
+            {isLong && !expanded ? text.slice(0, LIMIT) + '...' : (text || 'No description provided.')}
+         </p>
+         {isLong && (
+            <button className="btn text-primary fw-bolder p-0 mt-3 d-flex align-items-center gap-2 hover-lift" style={{ letterSpacing: '0.5px' }} onClick={() => setExpanded(e => !e)}>
+               {expanded ? 'Show less' : 'Read more'} <i className={`bi bi-chevron-${expanded ? 'up' : 'down'} small`} />
+            </button>
+         )}
       </div>
    )
 }
@@ -264,7 +286,7 @@ export default function PropertyDetailPage() {
          <h3 style={{ fontFamily: 'Outfit', color: 'var(--secondary)', fontWeight: 800 }}>Property Unavailable</h3>
          <p className="text-muted mb-4">This listing has been removed or does not exist.</p>
          <button className="btn btn-primary rounded-pill px-5 py-3 fw-bold shadow-sm" onClick={() => navigate('/search')}>
-            <i className="bi bi-arrow-left me-2"/> Return to Search
+            <i className="bi bi-arrow-left me-2" /> Return to Search
          </button>
       </div>
    )
@@ -298,7 +320,7 @@ export default function PropertyDetailPage() {
                   <div className="position-absolute top-0 start-0 p-4 d-flex gap-2">
                      <span className="badge px-3 py-2 rounded-pill shadow-sm text-white"
                         style={{ background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(8px)', border: '1px solid rgba(255,255,255,0.2)', fontSize: '0.8rem', fontWeight: 600 }}>
-                        <i className="bi bi-patch-check-fill text-success me-1"/> VERIFIED {property.type}
+                        <i className="bi bi-patch-check-fill text-success me-1" /> VERIFIED {property.type}
                      </span>
                      {property.status === 'AVAILABLE' && (
                         <span className="badge px-3 py-2 rounded-pill shadow-sm text-white"
@@ -307,7 +329,7 @@ export default function PropertyDetailPage() {
                         </span>
                      )}
                   </div>
-                  
+
                   {/* Play Button */}
                   {images360.length > 0 && (
                      <div className="position-absolute top-50 start-50 translate-middle text-center">
@@ -335,21 +357,21 @@ export default function PropertyDetailPage() {
 
                {/* Right side stacked images */}
                <div className="col-12 col-md-4 h-100 d-none d-md-flex flex-column p-0 ps-md-1">
-                  <div className="h-50 pb-1 w-100 position-relative overflow-hidden" 
-                       onClick={() => normalImages.length > 1 && setActiveImg(1)}>
-                     <img src={normalImages.length > 1 ? normalImages[1].imageUrl : 'https://placehold.co/600x400?text=Listing'} 
-                          className="w-100 h-100 object-fit-cover" 
-                          style={{ cursor: normalImages.length > 1 ? 'pointer' : 'default', transition: 'transform 0.5s' }}
-                          onMouseOver={e => {if(normalImages.length > 1) e.target.style.transform='scale(1.05)'}} 
-                          onMouseOut={e=>e.target.style.transform='scale(1)'} alt="Side 1" />
+                  <div className="h-50 pb-1 w-100 position-relative overflow-hidden"
+                     onClick={() => normalImages.length > 1 && setActiveImg(1)}>
+                     <img src={normalImages.length > 1 ? normalImages[1].imageUrl : 'https://placehold.co/600x400?text=Listing'}
+                        className="w-100 h-100 object-fit-cover"
+                        style={{ cursor: normalImages.length > 1 ? 'pointer' : 'default', transition: 'transform 0.5s' }}
+                        onMouseOver={e => { if (normalImages.length > 1) e.target.style.transform = 'scale(1.05)' }}
+                        onMouseOut={e => e.target.style.transform = 'scale(1)'} alt="Side 1" />
                   </div>
                   <div className="h-50 pt-1 w-100 position-relative overflow-hidden"
-                       onClick={() => normalImages.length > 2 && setActiveImg(2)}>
-                     <img src={normalImages.length > 2 ? normalImages[2].imageUrl : 'https://placehold.co/600x400?text=Listing'} 
-                          className="w-100 h-100 object-fit-cover"
-                          style={{ cursor: normalImages.length > 2 ? 'pointer' : 'default', transition: 'transform 0.5s' }}
-                          onMouseOver={e => {if(normalImages.length > 2) e.target.style.transform='scale(1.05)'}} 
-                          onMouseOut={e=>e.target.style.transform='scale(1)'} alt="Side 2" />
+                     onClick={() => normalImages.length > 2 && setActiveImg(2)}>
+                     <img src={normalImages.length > 2 ? normalImages[2].imageUrl : 'https://placehold.co/600x400?text=Listing'}
+                        className="w-100 h-100 object-fit-cover"
+                        style={{ cursor: normalImages.length > 2 ? 'pointer' : 'default', transition: 'transform 0.5s' }}
+                        onMouseOver={e => { if (normalImages.length > 2) e.target.style.transform = 'scale(1.05)' }}
+                        onMouseOut={e => e.target.style.transform = 'scale(1)'} alt="Side 2" />
                      {normalImages.length > 3 && (
                         <div className="position-absolute bottom-0 end-0 p-4">
                            <button className="btn btn-light rounded-pill px-4 py-2 fw-bold shadow-sm" style={{ fontSize: '0.9rem' }}>
@@ -536,7 +558,7 @@ export default function PropertyDetailPage() {
                                  ? 'Currently Unavailable'
                                  : 'Request to Lease'}
                         </button>
-                        
+
                         <div className="text-center text-muted small fw-medium mb-4 d-flex align-items-center justify-content-center gap-1">
                            <i className="bi bi-info-circle" /> Lease requests are subject to approval.
                         </div>
@@ -596,7 +618,7 @@ export default function PropertyDetailPage() {
                <div className="d-flex justify-content-between align-items-center p-4 p-md-5">
                   <div className="text-white fw-bolder d-flex align-items-center gap-3" style={{ fontFamily: 'Outfit', fontSize: '1.5rem', letterSpacing: '-0.5px' }}>
                      <div className="rounded-circle d-flex align-items-center justify-content-center" style={{ width: 44, height: 44, background: 'var(--primary)' }}>
-                        <i className="bi bi-badge-vr text-white" /> 
+                        <i className="bi bi-badge-vr text-white" />
                      </div>
                      Virtual Walkthrough
                   </div>
@@ -612,27 +634,6 @@ export default function PropertyDetailPage() {
                   </div>
                </div>
             </div>
-         )}
-      </div>
-   )
-}
-
-// ── Expandable Description ───────────────────────────────────────
-function ExpandableDescription({ text }) {
-   const [expanded, setExpanded] = useState(false)
-   const LIMIT = 450
-   const isLong = text && text.length > LIMIT
-
-   return (
-      <div className="mb-5 pb-5 border-bottom">
-         <h3 className="fw-bolder text-dark mb-4" style={{ fontFamily: 'Outfit', fontSize: '1.75rem', letterSpacing: '-0.5px' }}>About this property</h3>
-         <p className="text-dark" style={{ fontSize: '1.1rem', lineHeight: 1.8, whiteSpace: 'pre-wrap', color: '#334155', fontWeight: 400 }}>
-            {isLong && !expanded ? text.slice(0, LIMIT) + '...' : (text || 'No description provided.')}
-         </p>
-         {isLong && (
-            <button className="btn text-primary fw-bolder p-0 mt-3 d-flex align-items-center gap-2 hover-lift" style={{ letterSpacing: '0.5px' }} onClick={() => setExpanded(e => !e)}>
-               {expanded ? 'Show less' : 'Read more'} <i className={`bi bi-chevron-${expanded ? 'up' : 'down'} small`} />
-            </button>
          )}
       </div>
    )
