@@ -61,6 +61,18 @@ export default function LandlordDashboard() {
     }
   }
 
+  const handleBookingAction = async (bookingId, action) => {
+    const label = action === 'APPROVED' ? 'approve' : 'reject'
+    if (!window.confirm(`Are you sure you want to ${label} this booking request?`)) return
+    try {
+      await api.put(`/bookings/${bookingId}/status`, { status: action })
+      setRequests(prev => prev.map(r => r.id === bookingId ? { ...r, status: action } : r))
+      toast.success(`Booking ${action === 'APPROVED' ? 'approved' : 'rejected'} successfully`)
+    } catch (err) {
+      toast.error(err.response?.data?.message || `Failed to ${label} booking`)
+    }
+  }
+
   // Calculate dynamic KPIs
   const totalRevenue = properties
     .filter(p => p.status === 'RENTED')
@@ -240,6 +252,98 @@ export default function LandlordDashboard() {
           ))}
         </div>
       )}
+
+      {/* ── BOOKING REQUESTS ── */}
+      <div className="mt-5">
+        <div className="d-flex justify-content-between align-items-center mb-4">
+          <div>
+            <h4 className="fw-bolder mb-1" style={{ fontFamily: 'Outfit' }}>Booking Requests</h4>
+            <p className="text-muted mb-0 small">Review and respond to student lease applications</p>
+          </div>
+          {requests.filter(r => r.status === 'PENDING').length > 0 && (
+            <span className="badge rounded-pill px-3 py-2 fw-bold" style={{ background: '#fef3c7', color: '#d97706', fontSize: '0.8rem' }}>
+              {requests.filter(r => r.status === 'PENDING').length} pending
+            </span>
+          )}
+        </div>
+
+        {requests.length === 0 ? (
+          <div className="text-center py-5 rounded-4 border border-dashed" style={{ borderColor: 'var(--border-light)', background: 'rgba(0,0,0,0.01)' }}>
+            <i className="bi bi-inbox text-muted d-block mb-3" style={{ fontSize: '3rem' }} />
+            <h5 className="fw-bold">No booking requests yet</h5>
+            <p className="text-muted mb-0">Students who request your listings will appear here.</p>
+          </div>
+        ) : (
+          <div className="d-flex flex-column gap-3">
+            {requests.map(r => {
+              const statusConfig = {
+                PENDING:  { bg: '#fef3c7', color: '#d97706', icon: 'bi-clock-history', label: 'Pending' },
+                APPROVED: { bg: '#d1fae5', color: '#059669', icon: 'bi-check-circle-fill', label: 'Approved' },
+                REJECTED: { bg: '#fee2e2', color: '#dc2626', icon: 'bi-x-circle-fill', label: 'Rejected' },
+              }
+              const s = statusConfig[r.status] || statusConfig.PENDING
+              return (
+                <div key={r.id} className="card border-0 shadow-sm p-4 hover-lift" style={{ borderRadius: 'var(--radius-xl)', background: 'var(--bg-surface)', borderLeft: `4px solid ${s.color}` }}>
+                  <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
+                    <div className="d-flex align-items-center gap-3">
+                      <div className="rounded-circle text-white d-flex align-items-center justify-content-center fw-bold shadow-sm"
+                        style={{ width: 46, height: 46, fontSize: '1.1rem', background: 'linear-gradient(135deg, var(--primary), var(--accent))', flexShrink: 0 }}>
+                        {(r.studentName || 'S').charAt(0)}
+                      </div>
+                      <div>
+                        <div className="fw-bolder" style={{ fontFamily: 'Outfit', fontSize: '1rem', color: 'var(--secondary)' }}>
+                          {r.studentName || 'Student'}
+                        </div>
+                        <div className="text-muted" style={{ fontSize: '0.83rem' }}>
+                          <i className="bi bi-building me-1" style={{ color: 'var(--primary)' }} />
+                          {r.propertyTitle || `Property #${r.propertyId}`}
+                          {r.moveInDate && (
+                            <span className="ms-2">
+                              <i className="bi bi-calendar3 me-1" />
+                              Move-in: {new Date(r.moveInDate).toLocaleDateString()}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="d-flex align-items-center gap-2 flex-wrap">
+                      <span className="badge rounded-pill px-3 py-2 fw-bold d-flex align-items-center gap-1" style={{ background: s.bg, color: s.color, fontSize: '0.8rem' }}>
+                        <i className={`bi ${s.icon}`} /> {s.label}
+                      </span>
+                      {r.status === 'PENDING' && (
+                        <>
+                          <button
+                            className="btn btn-sm fw-bold rounded-pill px-3 d-flex align-items-center gap-1"
+                            style={{ background: '#d1fae5', color: '#059669', border: 'none' }}
+                            onClick={() => handleBookingAction(r.id, 'APPROVED')}
+                          >
+                            <i className="bi bi-check-lg" /> Accept
+                          </button>
+                          <button
+                            className="btn btn-sm fw-bold rounded-pill px-3 d-flex align-items-center gap-1"
+                            style={{ background: '#fee2e2', color: '#dc2626', border: 'none' }}
+                            onClick={() => handleBookingAction(r.id, 'REJECTED')}
+                          >
+                            <i className="bi bi-x-lg" /> Reject
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                  {r.message && (
+                    <div className="mt-3 pt-3 border-top" style={{ borderColor: 'var(--border-light)' }}>
+                      <div className="text-muted" style={{ fontSize: '0.88rem' }}>
+                        <i className="bi bi-chat-left-quote me-2 text-primary" />
+                        {r.message}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </div>
     </div>
   )
 }
