@@ -35,15 +35,23 @@ export default function LandlordDashboard() {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    Promise.all([
-      api.get('/landlord/properties').catch(() => ({ data: { data: [] } })),
-      api.get('/bookings/landlord').catch(() => ({ data: { data: [] } }))
-    ])
-      .then(([pRes, bRes]) => {
-        setProperties(pRes.data?.data || [])
-        setRequests(bRes.data?.data || [])
+    // Fetch properties and bookings independently so one failure doesn't hide the other
+    api.get('/landlord/properties')
+      .then(res => {
+        const d = res.data?.data
+        setProperties(Array.isArray(d) ? d : (d?.content || []))
       })
-      .catch(() => toast.error('Failed to load dashboard data'))
+      .catch(err => {
+        console.error('Properties fetch failed:', err)
+        toast.error('Failed to load your properties')
+      })
+
+    api.get('/bookings/landlord')
+      .then(res => {
+        const d = res.data?.data
+        setRequests(Array.isArray(d) ? d : (d?.content || []))
+      })
+      .catch(() => toast.error('Failed to load booking requests'))
       .finally(() => setLoading(false))
   }, [])
 
