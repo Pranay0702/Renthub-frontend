@@ -26,6 +26,7 @@ import ForgotPasswordPage from './modules/auth/pages/ForgotPasswordPage'
 import ResetPasswordPage from './modules/auth/pages/ResetPasswordPage'
 import NotFoundPage from './shared/pages/NotFoundPage'
 import AnimatedPage from './shared/components/AnimatedPage'
+import UserProfilePage from './modules/profile/pages/UserProfilePage'
 
 const PrivateRoute = ({ children, role }) => {
   const { user, loading } = useAuth()
@@ -71,6 +72,7 @@ function AppRoutes() {
           <Route path="/messages" element={<PrivateRoute><AnimatedPage><MessagesPage /></AnimatedPage></PrivateRoute>} />
           <Route path="/profile" element={<PrivateRoute><AnimatedPage><ProfilePage /></AnimatedPage></PrivateRoute>} />
           <Route path="/notifications" element={<PrivateRoute><AnimatedPage><NotificationsPage /></AnimatedPage></PrivateRoute>} />
+          <Route path="/users/:userId/profile" element={<PrivateRoute><AnimatedPage><UserProfilePage /></AnimatedPage></PrivateRoute>} />
 
           {/* Public Fallbacks */}
           <Route path="/forgot-password" element={<AnimatedPage><ForgotPasswordPage /></AnimatedPage>} />
