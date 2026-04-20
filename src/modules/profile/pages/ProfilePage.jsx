@@ -1,92 +1,355 @@
-import React from 'react'
+import React, { useState, useRef } from 'react'
 import { useAuth } from '@/modules/auth/context/AuthContext'
-import { useTheme } from '@/modules/auth/context/ThemeContext'
 import { toast } from 'react-toastify'
 import { useNavigate } from 'react-router-dom'
+import api from '@/api/axios'
+
+// ── Helpers ──────────────────────────────────────────────────────
+function InfoRow({ icon, label, value }) {
+  return (
+    <div className="d-flex align-items-center gap-3 p-3 rounded-4" style={{ background: '#f8fafc' }}>
+      <div className="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0"
+        style={{ width: 44, height: 44, background: 'var(--primary-light)', color: 'var(--primary)' }}>
+        <i className={`bi ${icon}`} />
+      </div>
+      <div>
+        <div style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-muted)' }}>{label}</div>
+        <div className="fw-bold" style={{ color: 'var(--secondary)' }}>{value || <span className="text-muted fw-normal">Not provided</span>}</div>
+      </div>
+    </div>
+  )
+}
+
+function SectionCard({ title, icon, children }) {
+  return (
+    <div className="panel p-0 border-0 shadow-sm mb-4 overflow-hidden">
+      <div className="px-4 py-3 border-bottom d-flex align-items-center gap-3" style={{ borderColor: 'var(--border-light)', background: 'var(--bg-surface)' }}>
+        <i className={`bi ${icon} text-primary`} style={{ fontSize: '1.1rem' }} />
+        <h5 className="mb-0 fw-bold" style={{ fontFamily: 'Outfit', color: 'var(--secondary)' }}>{title}</h5>
+      </div>
+      <div className="p-4" style={{ background: 'var(--bg-surface)' }}>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+// Clickable upload overlay button
+function UploadOverlay({ label, onChange, loading, circular }) {
+  const ref = useRef()
+  return (
+    <div
+      className="position-absolute d-flex align-items-center justify-content-center"
+      style={{
+        inset: 0, borderRadius: circular ? '50%' : 0,
+        background: 'rgba(0,0,0,0.45)', opacity: 0, transition: 'opacity 0.2s',
+        cursor: 'pointer', zIndex: 2
+      }}
+      onMouseOver={e => e.currentTarget.style.opacity = 1}
+      onMouseOut={e => e.currentTarget.style.opacity = 0}
+      onClick={() => ref.current.click()}
+    >
+      {loading
+        ? <span className="spinner-border spinner-border-sm text-white" />
+        : <div className="text-center text-white">
+            <i className="bi bi-camera-fill d-block" style={{ fontSize: '1.4rem' }} />
+            <small className="fw-bold" style={{ fontSize: '0.72rem' }}>{label}</small>
+          </div>
+      }
+      <input ref={ref} type="file" accept="image/jpeg,image/png,image/webp" className="d-none" onChange={onChange} />
+    </div>
+  )
+}
 
 export default function ProfilePage() {
-  const { user, logout } = useAuth()
-  const { theme, toggleTheme } = useTheme()
+  const { user, logout, updateUser } = useAuth()
   const navigate = useNavigate()
+
+  // Profile edit state
+  const [editMode, setEditMode]       = useState(false)
+  const [savingProfile, setSavingProfile] = useState(false)
+  const [profileForm, setProfileForm] = useState({ fullName: user?.fullName || '', phone: user?.phone || '' })
+
+  // Password change state
+  const [pwForm, setPwForm]   = useState({ currentPassword: '', newPassword: '', confirmPassword: '' })
+  const [savingPw, setSavingPw]     = useState(false)
+  const [showPw, setShowPw]         = useState({ current: false, new: false, confirm: false })
+
+  // Image upload loading states
+  const [uploadingPic, setUploadingPic]     = useState(false)
+  const [uploadingBanner, setUploadingBanner] = useState(false)
 
   if (!user) return null
 
-  const handleLogout = () => {
-      logout()
-      navigate('/')
+  const initials = user.fullName.split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2)
+  const joinDate  = user.createdAt
+    ? new Date(user.createdAt).toLocaleDateString('en-US', { year: 'numeric', month: 'long' })
+    : null
+
+  const handleLogout = () => { logout(); navigate('/') }
+
+  // ── Save profile ─────────────────────────────────────────────
+  const handleSaveProfile = async (e) => {
+    e.preventDefault()
+    if (!profileForm.fullName.trim()) return toast.error('Name cannot be empty')
+    setSavingProfile(true)
+    try {
+      const res = await api.put('/profile', profileForm)
+      if (typeof updateUser === 'function') updateUser(res.data.data)
+      toast.success('Profile updated!')
+      setEditMode(false)
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to update profile')
+    } finally { setSavingProfile(false) }
   }
 
+  // ── Change password ───────────────────────────────────────────
+  const handleChangePassword = async (e) => {
+    e.preventDefault()
+    if (pwForm.newPassword !== pwForm.confirmPassword) return toast.error('Passwords do not match')
+    if (pwForm.newPassword.length < 6) return toast.error('Password must be at least 6 characters')
+    setSavingPw(true)
+    try {
+      await api.put('/profile/password', { currentPassword: pwForm.currentPassword, newPassword: pwForm.newPassword })
+      toast.success('Password changed!')
+      setPwForm({ currentPassword: '', newPassword: '', confirmPassword: '' })
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to change password')
+    } finally { setSavingPw(false) }
+  }
+
+  // ── Upload profile picture ────────────────────────────────────
+  const handleProfilePicUpload = async (e) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    setUploadingPic(true)
+    try {
+      const fd = new FormData()
+      fd.append('file', file)
+      const res = await api.post('/profile/picture', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
+      updateUser({ profileImage: res.data.data.profileImage })
+      toast.success('Profile picture updated!')
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Upload failed')
+    } finally { setUploadingPic(false) }
+  }
+
+  // ── Upload banner image ───────────────────────────────────────
+  const handleBannerUpload = async (e) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    setUploadingBanner(true)
+    try {
+      const fd = new FormData()
+      fd.append('file', file)
+      const res = await api.post('/profile/banner', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
+      updateUser({ bannerImage: res.data.data.bannerImage })
+      toast.success('Banner updated!')
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Upload failed')
+    } finally { setUploadingBanner(false) }
+  }
+
+  const roleColor = user.role === 'LANDLORD' ? '#059669' : '#4f46e5'
+  const roleLabel = user.role === 'LANDLORD' ? 'Landlord Account' : 'Student Account'
+
   return (
-    <div className="container py-5 animate-fade-up">
-      <div className="row justify-content-center">
-        <div className="col-lg-8">
-            <div className="d-flex align-items-center mb-4">
-               <button className="btn btn-link text-muted p-0 me-3" onClick={() => navigate(-1)}><i className="bi bi-arrow-left fs-4"/></button>
-               <h2 style={{ fontFamily: 'Outfit', fontWeight: 800, color: 'var(--secondary)', margin: 0 }}>Account Settings</h2>
-            </div>
+    <div className="container py-5 animate-fade-up" style={{ maxWidth: 780 }}>
+      {/* Page header */}
+      <div className="d-flex align-items-center gap-3 mb-5">
+        <button className="btn-back" onClick={() => navigate(-1)}><i className="bi bi-arrow-left" /></button>
+        <div>
+          <h2 style={{ fontFamily: 'Outfit', fontWeight: 800, color: 'var(--secondary)', marginBottom: '0.15rem' }}>Account & Settings</h2>
+          <p className="text-muted mb-0">Manage your personal information and security</p>
+        </div>
+      </div>
 
-            <div className="panel p-0 mb-4 overflow-hidden shadow-sm border-0">
-               <div className="bg-primary pt-5 pb-3 px-4 position-relative">
-                   <div className="position-absolute bg-white overflow-hidden rounded-circle shadow-md d-flex align-items-center justify-content-center fw-bold text-primary" 
-                        style={{ width: 100, height: 100, bottom: -50, fontSize: '3rem', border: '4px solid var(--bg-main)' }}>
-                       {user.fullName.charAt(0)}
-                   </div>
-               </div>
-               <div className="pt-5 mt-3 px-5 pb-5">
-                   <h3 style={{ fontFamily: 'Outfit', fontWeight: 700, color: 'var(--secondary)' }}>{user.fullName}</h3>
-                   <span className={`badge bg-${user.role === 'STUDENT' ? 'primary' : 'success'} rounded-pill px-3 py-2 mb-4`} style={{ fontSize: '0.8rem', fontWeight: 600 }}>
-                       {user.role} ACCOUNT
-                   </span>
+      {/* ── Profile Hero Card ────────────────────────────────────── */}
+      <div className="panel p-0 border-0 shadow-sm mb-5 overflow-hidden">
 
-                   <div className="row g-4 mt-2">
-                       <div className="col-md-6">
-                           <label className="text-muted fw-bold" style={{ fontSize: '0.85rem', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Email Address</label>
-                           <div className="d-flex align-items-center gap-2 mt-1 px-3 py-2 bg-light rounded-3 border">
-                               <i className="bi bi-envelope text-muted"/>
-                               <span className="fw-medium text-dark">{user.email}</span>
-                           </div>
-                       </div>
-                       <div className="col-md-6">
-                           <label className="text-muted fw-bold" style={{ fontSize: '0.85rem', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Phone Number</label>
-                           <div className="d-flex align-items-center gap-2 mt-1 px-3 py-2 bg-light rounded-3 border">
-                               <i className="bi bi-telephone text-muted"/>
-                               <span className="fw-medium text-dark">{user.phone || 'Not provided'}</span>
-                           </div>
-                       </div>
-                   </div>
-               </div>
-            </div>
+        {/* Banner */}
+        <div className="position-relative" style={{ height: 150 }}>
+          {user.bannerImage
+            ? <img src={user.bannerImage} alt="Banner" className="w-100 h-100 object-fit-cover" />
+            : <div style={{ height: '100%', background: 'linear-gradient(135deg, var(--primary) 0%, #6366f1 100%)' }} />
+          }
+          {/* Banner upload overlay */}
+          <UploadOverlay
+            label="Change Banner"
+            onChange={handleBannerUpload}
+            loading={uploadingBanner}
+            circular={false}
+          />
+          <div className="position-absolute bottom-0 end-0 m-2">
+            <span className="badge bg-dark bg-opacity-50 text-white rounded-pill px-2 py-1" style={{ fontSize: '0.7rem', pointerEvents: 'none' }}>
+              <i className="bi bi-camera me-1" />Hover to change banner
+            </span>
+          </div>
+        </div>
 
-            <h4 style={{ fontFamily: 'Outfit', fontWeight: 700, color: 'var(--secondary)', marginBottom: '1rem', marginTop: '2rem' }}>Preferences</h4>
-            <div className="panel p-0 mb-4 overflow-hidden border-0 shadow-sm">
-                <div className="list-group list-group-flush">
-                    <div className="list-group-item d-flex justify-content-between align-items-center p-4 border-bottom-0" style={{ background: 'var(--bg-main)' }}>
-                        <div className="d-flex align-items-center gap-3">
-                            <div className="rounded-circle bg-light d-flex align-items-center justify-content-center text-primary" style={{ width: 44, height: 44 }}>
-                                <i className="bi bi-palette-fill fs-5"/>
-                            </div>
-                            <div>
-                                <h6 className="mb-0 fw-bold" style={{ color: 'var(--secondary)' }}>Appearance</h6>
-                                <small className="text-muted">Toggle between Light and Dark mode</small>
-                            </div>
-                        </div>
-                        <div className="form-check form-switch fs-4">
-                            <input className="form-check-input" type="checkbox" role="switch" checked={theme === 'dark'} onChange={toggleTheme} style={{ cursor: 'pointer' }} />
-                        </div>
-                    </div>
+        {/* Avatar */}
+        <div style={{ position: 'relative', display: 'inline-block', marginLeft: 36, marginTop: -52 }}>
+          <div className="position-relative" style={{
+            width: 100, height: 100, borderRadius: '50%',
+            border: '4px solid white', boxShadow: '0 4px 20px rgba(0,0,0,0.15)',
+            overflow: 'hidden', background: 'white'
+          }}>
+            {user.profileImage
+              ? <img src={user.profileImage} alt="Profile" className="w-100 h-100 object-fit-cover" />
+              : <div style={{ width: '100%', height: '100%', background: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'Outfit', fontWeight: 800, fontSize: '2.2rem', color: 'white' }}>
+                  {initials}
                 </div>
-            </div>
+            }
+            <UploadOverlay label="Change Photo" onChange={handleProfilePicUpload} loading={uploadingPic} circular />
+          </div>
+        </div>
 
-            <h4 className="text-danger" style={{ fontFamily: 'Outfit', fontWeight: 700, marginBottom: '1rem', marginTop: '2rem' }}>Danger Zone</h4>
-            <div className="panel p-4 border border-danger bg-danger bg-opacity-10 shadow-sm">
-                <div className="d-flex justify-content-between align-items-center">
-                    <div>
-                        <h6 className="text-danger fw-bold mb-1">Sign Out</h6>
-                        <small className="text-danger opacity-75">Log out of your account on this device</small>
-                    </div>
-                    <button className="btn btn-danger" onClick={handleLogout}><i className="bi bi-box-arrow-right me-2"/> Logout</button>
-                </div>
+        <div className="px-5 pb-5 pt-3" style={{ background: 'var(--bg-surface)' }}>
+          <div className="d-flex flex-wrap justify-content-between align-items-start gap-3">
+            <div>
+              <h3 className="fw-bolder mb-1" style={{ fontFamily: 'Outfit', color: 'var(--secondary)' }}>{user.fullName}</h3>
+              <div className="d-flex align-items-center gap-2 flex-wrap">
+                <span className="badge rounded-pill px-3 py-2 fw-bold" style={{ background: `${roleColor}18`, color: roleColor, fontSize: '0.8rem' }}>
+                  <i className="bi bi-person-badge me-1" />{roleLabel}
+                </span>
+                {joinDate && <span className="text-muted" style={{ fontSize: '0.85rem' }}><i className="bi bi-calendar3 me-1" />Joined {joinDate}</span>}
+              </div>
             </div>
+          </div>
+          <div className="row g-3 mt-3">
+            <div className="col-md-6"><InfoRow icon="bi-envelope-fill" label="Email" value={user.email} /></div>
+            <div className="col-md-6"><InfoRow icon="bi-telephone-fill" label="Phone" value={user.phone} /></div>
+          </div>
+        </div>
+      </div>
+
+      {/* ── Edit Personal Info ─────────────────────────────────── */}
+      <SectionCard title="Personal Information" icon="bi-person-lines-fill">
+        {!editMode ? (
+          <div>
+            <div className="row g-3 mb-4">
+              <div className="col-md-6"><InfoRow icon="bi-person-fill" label="Full Name" value={user.fullName} /></div>
+              <div className="col-md-6"><InfoRow icon="bi-telephone-fill" label="Phone Number" value={user.phone} /></div>
+            </div>
+            <div className="d-flex justify-content-end">
+              <button className="btn-rh btn-rh-primary px-4" onClick={() => { setProfileForm({ fullName: user.fullName, phone: user.phone || '' }); setEditMode(true) }}>
+                <i className="bi bi-pencil-fill me-2" />Edit Profile
+              </button>
+            </div>
+          </div>
+        ) : (
+          <form onSubmit={handleSaveProfile}>
+            <div className="row g-4 mb-4">
+              <div className="col-md-6">
+                <label className="form-label fw-bold" style={{ fontSize: '0.85rem', textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-muted)' }}>Full Name *</label>
+                <input type="text" className="form-control py-3 rounded-4" value={profileForm.fullName}
+                  onChange={e => setProfileForm(p => ({ ...p, fullName: e.target.value }))} required placeholder="Your full name" />
+              </div>
+              <div className="col-md-6">
+                <label className="form-label fw-bold" style={{ fontSize: '0.85rem', textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-muted)' }}>Phone Number</label>
+                <input type="tel" className="form-control py-3 rounded-4" value={profileForm.phone}
+                  onChange={e => setProfileForm(p => ({ ...p, phone: e.target.value }))} placeholder="+977 98XXXXXXXX" />
+              </div>
+              <div className="col-12">
+                <label className="form-label fw-bold" style={{ fontSize: '0.85rem', textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-muted)' }}>Email Address</label>
+                <input type="email" className="form-control py-3 rounded-4 text-muted" value={user.email} disabled
+                  style={{ background: '#f8fafc', cursor: 'not-allowed' }} />
+                <small className="text-muted d-block mt-1"><i className="bi bi-lock-fill me-1" />Email cannot be changed.</small>
+              </div>
+            </div>
+            <div className="d-flex justify-content-end gap-3">
+              <button type="button" className="btn-rh btn-rh-ghost px-4" onClick={() => setEditMode(false)}>Cancel</button>
+              <button type="submit" className="btn-rh btn-rh-primary px-5" disabled={savingProfile}>
+                {savingProfile ? <><span className="spinner-border spinner-border-sm me-2" />Saving...</> : <><i className="bi bi-check-circle-fill me-2" />Save Changes</>}
+              </button>
+            </div>
+          </form>
+        )}
+      </SectionCard>
+
+      {/* ── Change Password ────────────────────────────────────── */}
+      <SectionCard title="Change Password" icon="bi-shield-lock-fill">
+        <form onSubmit={handleChangePassword}>
+          <div className="row g-4 mb-4">
+            <div className="col-12">
+              <label className="form-label fw-bold" style={{ fontSize: '0.85rem', textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-muted)' }}>Current Password *</label>
+              <div className="input-group">
+                <input type={showPw.current ? 'text' : 'password'} className="form-control py-3 border-end-0 rounded-start-4"
+                  value={pwForm.currentPassword} onChange={e => setPwForm(p => ({ ...p, currentPassword: e.target.value }))}
+                  required placeholder="Enter your current password" />
+                <button type="button" className="input-group-text bg-white border-start-0 rounded-end-4"
+                  onClick={() => setShowPw(p => ({ ...p, current: !p.current }))}>
+                  <i className={`bi bi-eye${showPw.current ? '-slash' : ''} text-muted`} />
+                </button>
+              </div>
+            </div>
+            <div className="col-md-6">
+              <label className="form-label fw-bold" style={{ fontSize: '0.85rem', textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-muted)' }}>New Password *</label>
+              <div className="input-group">
+                <input type={showPw.new ? 'text' : 'password'} className="form-control py-3 border-end-0 rounded-start-4"
+                  value={pwForm.newPassword} onChange={e => setPwForm(p => ({ ...p, newPassword: e.target.value }))}
+                  required placeholder="Min. 6 characters" />
+                <button type="button" className="input-group-text bg-white border-start-0 rounded-end-4"
+                  onClick={() => setShowPw(p => ({ ...p, new: !p.new }))}>
+                  <i className={`bi bi-eye${showPw.new ? '-slash' : ''} text-muted`} />
+                </button>
+              </div>
+            </div>
+            <div className="col-md-6">
+              <label className="form-label fw-bold" style={{ fontSize: '0.85rem', textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-muted)' }}>Confirm New Password *</label>
+              <div className="input-group">
+                <input type={showPw.confirm ? 'text' : 'password'} className="form-control py-3 border-end-0 rounded-start-4"
+                  value={pwForm.confirmPassword} onChange={e => setPwForm(p => ({ ...p, confirmPassword: e.target.value }))}
+                  required placeholder="Repeat new password"
+                  style={{ borderColor: pwForm.confirmPassword && pwForm.confirmPassword !== pwForm.newPassword ? '#dc2626' : '' }} />
+                <button type="button" className="input-group-text bg-white border-start-0 rounded-end-4"
+                  onClick={() => setShowPw(p => ({ ...p, confirm: !p.confirm }))}>
+                  <i className={`bi bi-eye${showPw.confirm ? '-slash' : ''} text-muted`} />
+                </button>
+              </div>
+              {pwForm.confirmPassword && pwForm.confirmPassword !== pwForm.newPassword && (
+                <small className="text-danger mt-1 d-block"><i className="bi bi-exclamation-circle me-1" />Passwords do not match</small>
+              )}
+            </div>
+          </div>
+          {pwForm.newPassword.length > 0 && (
+            <div className="mb-4">
+              <div className="d-flex align-items-center gap-2 mb-1">
+                <small className="text-muted">Strength:</small>
+                <small className="fw-bold" style={{ color: pwForm.newPassword.length < 6 ? '#dc2626' : pwForm.newPassword.length < 10 ? '#d97706' : '#059669' }}>
+                  {pwForm.newPassword.length < 6 ? 'Too short' : pwForm.newPassword.length < 10 ? 'Fair' : 'Strong'}
+                </small>
+              </div>
+              <div className="progress" style={{ height: 4, borderRadius: 4 }}>
+                <div className="progress-bar" style={{
+                  width: `${Math.min((pwForm.newPassword.length / 12) * 100, 100)}%`,
+                  background: pwForm.newPassword.length < 6 ? '#dc2626' : pwForm.newPassword.length < 10 ? '#d97706' : '#059669',
+                  borderRadius: 4, transition: 'width 0.3s'
+                }} />
+              </div>
+            </div>
+          )}
+          <div className="d-flex justify-content-end">
+            <button type="submit" className="btn-rh btn-rh-primary px-5" disabled={savingPw}>
+              {savingPw ? <><span className="spinner-border spinner-border-sm me-2" />Changing...</> : <><i className="bi bi-lock-fill me-2" />Update Password</>}
+            </button>
+          </div>
+        </form>
+      </SectionCard>
+
+      {/* ── Danger Zone ───────────────────────────────────────── */}
+      <div className="panel p-4 border-0 shadow-sm" style={{ background: '#fff5f5', borderLeft: '4px solid #dc2626' }}>
+        <h5 className="fw-bolder text-danger mb-1" style={{ fontFamily: 'Outfit' }}>Danger Zone</h5>
+        <p className="text-danger mb-3" style={{ opacity: 0.75, fontSize: '0.9rem' }}>Actions here are irreversible. Proceed with caution.</p>
+        <div className="d-flex justify-content-between align-items-center">
+          <div>
+            <div className="fw-bold text-danger mb-1">Sign Out</div>
+            <small className="text-danger" style={{ opacity: 0.7 }}>Log out of your RentHub account on this device</small>
+          </div>
+          <button className="btn btn-danger px-4 py-2 fw-bold rounded-pill"
+            onClick={() => { if (window.confirm('Are you sure you want to log out?')) handleLogout() }}>
+            <i className="bi bi-box-arrow-right me-2" />Logout
+          </button>
         </div>
       </div>
     </div>
