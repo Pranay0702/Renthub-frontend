@@ -30,15 +30,15 @@ const MapUpdater = ({ center }) => {
 export default function EditPropertyPage() {
   const { id } = useParams()
   const navigate = useNavigate()
-  const [loading, setLoading]           = useState(true)
-  const [saving, setSaving]             = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
   const [existingImages, setExistingImages] = useState([])
-  const [newImages, setNewImages]       = useState([])
+  const [newImages, setNewImages] = useState([])
   const [newImagePreviews, setNewImagePreviews] = useState([])
-  const [image360, setImage360]         = useState(null)
+  const [image360, setImage360] = useState(null)
   const [image360Preview, setImage360Preview] = useState(null)
-  const [location, setLocation]         = useState({ lat: 27.7172, lng: 85.3240 })
-  const [suggestions, setSuggestions]   = useState([])
+  const [location, setLocation] = useState({ lat: 27.7172, lng: 85.3240 })
+  const [suggestions, setSuggestions] = useState([])
   const [showSuggestions, setShowSuggestions] = useState(false)
   const suggestionRef = useRef(null)
 
@@ -54,17 +54,17 @@ export default function EditPropertyPage() {
       .then(res => {
         const p = res.data.data
         setForm({
-          title:        p.title        || '',
-          description:  p.description  || '',
-          type:         p.type         || 'ROOM',
+          title: p.title || '',
+          description: p.description || '',
+          type: p.type || 'ROOM',
           pricePerMonth: p.pricePerMonth || '',
-          address:      p.address      || '',
-          city:         p.city         || 'Kathmandu',
-          district:     p.district     || '',
-          bedrooms:     p.bedrooms     ?? '',
-          bathrooms:    p.bathrooms    ?? '',
-          areaSqFt:     p.areaSqFt     || '',
-          amenities:    Array.isArray(p.amenities) ? p.amenities.join(', ') : (p.amenities || ''),
+          address: p.address || '',
+          city: p.city || 'Kathmandu',
+          district: p.district || '',
+          bedrooms: p.bedrooms ?? '',
+          bathrooms: p.bathrooms ?? '',
+          areaSqFt: p.areaSqFt || '',
+          amenities: Array.isArray(p.amenities) ? p.amenities.join(', ') : (p.amenities || ''),
         })
         if (p.latitude && p.longitude) {
           setLocation({ lat: p.latitude, lng: p.longitude })
@@ -140,8 +140,8 @@ export default function EditPropertyPage() {
     const addr = s.address || {}
     setForm(prev => ({
       ...prev,
-      address:  s.name || addr.road || addr.suburb || s.display_name.split(',')[0],
-      city:     addr.city || addr.town || addr.village || prev.city,
+      address: s.name || addr.road || addr.suburb || s.display_name.split(',')[0],
+      city: addr.city || addr.town || addr.village || prev.city,
       district: addr.county || addr.state_district || prev.district,
     }))
     setSuggestions([])
@@ -158,8 +158,8 @@ export default function EditPropertyPage() {
         const addr = data.address
         setForm(prev => ({
           ...prev,
-          address:  data.name || addr.road || addr.suburb || prev.address,
-          city:     addr.city || addr.town || addr.village || prev.city,
+          address: data.name || addr.road || addr.suburb || prev.address,
+          city: addr.city || addr.town || addr.village || prev.city,
           district: addr.county || addr.state_district || prev.district,
         }))
       }
@@ -174,10 +174,10 @@ export default function EditPropertyPage() {
       const payload = {
         ...form,
         pricePerMonth: parseFloat(form.pricePerMonth),
-        bedrooms:  form.bedrooms  !== '' ? parseInt(form.bedrooms)   : null,
-        bathrooms: form.bathrooms !== '' ? parseInt(form.bathrooms)  : null,
-        areaSqFt:  form.areaSqFt  !== '' ? parseFloat(form.areaSqFt) : null,
-        latitude:  location.lat,
+        bedrooms: form.bedrooms !== '' ? parseInt(form.bedrooms) : null,
+        bathrooms: form.bathrooms !== '' ? parseInt(form.bathrooms) : null,
+        areaSqFt: form.areaSqFt !== '' ? parseFloat(form.areaSqFt) : null,
+        latitude: location.lat,
         longitude: location.lng,
       }
       await api.put(`/landlord/properties/${id}`, payload)
@@ -185,19 +185,15 @@ export default function EditPropertyPage() {
       // 2. Upload new images if any
       if (newImages.length > 0) {
         const imgForm = new FormData()
-        newImages.forEach(img => imgForm.append('images', img))
-        await api.post(`/landlord/properties/${id}/images?is360=false`, imgForm, {
-          headers: { 'Content-Type': 'multipart/form-data' }
-        })
+        newImages.forEach(img => imgForm.append('files', img))
+        await api.post(`/landlord/properties/${id}/images?is360=false`, imgForm)
       }
 
       // 3. Upload 360 image if selected
       if (image360) {
         const form360 = new FormData()
-        form360.append('images', image360)
-        await api.post(`/landlord/properties/${id}/images?is360=true`, form360, {
-          headers: { 'Content-Type': 'multipart/form-data' }
-        })
+        form360.append('files', image360)
+        await api.post(`/landlord/properties/${id}/images?is360=true`, form360)
       }
 
       toast.success('Property updated successfully!')
@@ -265,10 +261,10 @@ export default function EditPropertyPage() {
                       <img src={getFullImageUrl(img.imageUrl)} alt="" className="w-100 h-100 object-fit-cover" />
                       {img.is360 && <div className="position-absolute bottom-0 w-100 text-center bg-primary text-white" style={{ fontSize: '0.6rem', padding: '1px 0' }}>360°</div>}
                       {img.isPrimary && <div className="position-absolute top-0 start-0 badge bg-success" style={{ fontSize: '0.55rem', margin: 4 }}>Main</div>}
-                      <button 
-                        type="button" 
+                      <button
+                        type="button"
                         onClick={() => deleteExistingImage(img.id)}
-                        className="btn btn-danger btn-sm position-absolute top-0 end-0 m-1 rounded-circle d-flex align-items-center justify-content-center p-0 opacity-75 hover-opacity-100" 
+                        className="btn btn-danger btn-sm position-absolute top-0 end-0 m-1 rounded-circle d-flex align-items-center justify-content-center p-0 opacity-75 hover-opacity-100"
                         style={{ width: 24, height: 24 }}
                         title="Delete Image"
                       >
@@ -288,10 +284,10 @@ export default function EditPropertyPage() {
                   {newImagePreviews.map((src, i) => (
                     <div key={i} className="position-relative shadow-sm group hover-lift" style={{ width: 100, height: 100, borderRadius: 'var(--radius-md)', overflow: 'hidden' }}>
                       <img src={src} alt="New" className="w-100 h-100 object-fit-cover" />
-                      <button 
-                        type="button" 
+                      <button
+                        type="button"
                         onClick={() => removeNewImage(i)}
-                        className="btn btn-danger btn-sm position-absolute top-0 end-0 m-1 rounded-circle d-flex align-items-center justify-content-center p-0 opacity-75 hover-opacity-100" 
+                        className="btn btn-danger btn-sm position-absolute top-0 end-0 m-1 rounded-circle d-flex align-items-center justify-content-center p-0 opacity-75 hover-opacity-100"
                         style={{ width: 24, height: 24 }}
                       >
                         <i className="bi bi-x" />
@@ -309,10 +305,10 @@ export default function EditPropertyPage() {
                 <div className="mt-3 position-relative shadow-sm border border-primary group hover-lift" style={{ width: 150, height: 100, borderRadius: 'var(--radius-md)', overflow: 'hidden' }}>
                   <img src={image360Preview} alt="360 Preview" className="w-100 h-100 object-fit-cover" />
                   <div className="position-absolute bottom-0 w-100 text-center bg-primary text-white" style={{ fontSize: '0.7rem', padding: '2px 0' }}>360° NEW</div>
-                  <button 
-                    type="button" 
+                  <button
+                    type="button"
                     onClick={() => setImage360(null)}
-                    className="btn btn-danger btn-sm position-absolute top-0 end-0 m-1 rounded-circle d-flex align-items-center justify-content-center p-0 opacity-75 hover-opacity-100" 
+                    className="btn btn-danger btn-sm position-absolute top-0 end-0 m-1 rounded-circle d-flex align-items-center justify-content-center p-0 opacity-75 hover-opacity-100"
                     style={{ width: 24, height: 24 }}
                   >
                     <i className="bi bi-x" />

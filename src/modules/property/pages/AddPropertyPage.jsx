@@ -104,7 +104,7 @@ export default function AddPropertyPage() {
   const handleAddressType = async (e) => {
     const query = e.target.value
     setForm(p => ({ ...p, address: query }))
-    
+
     if (query.length > 3) {
       try {
         const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query + ', Nepal')}&addressdetails=1&limit=5`)
@@ -124,7 +124,7 @@ export default function AddPropertyPage() {
     const lat = parseFloat(s.lat)
     const lng = parseFloat(s.lon)
     setLocation({ lat, lng })
-    
+
     const addr = s.address || {}
     setForm(prev => ({
       ...prev,
@@ -132,7 +132,7 @@ export default function AddPropertyPage() {
       city: addr.city || addr.town || addr.village || prev.city,
       district: addr.county || addr.state_district || prev.district
     }))
-    
+
     setSuggestions([])
     setShowSuggestions(false)
   }
@@ -157,6 +157,45 @@ export default function AddPropertyPage() {
     }
   }
 
+  // const handleSubmit = async (e) => {
+  //   e.preventDefault()
+  //   setLoading(true)
+  //   try {
+  //     const payload = {
+  //       ...form,
+  //       pricePerMonth: parseFloat(form.pricePerMonth),
+  //       bedrooms:  form.bedrooms  ? parseInt(form.bedrooms)  : null,
+  //       bathrooms: form.bathrooms ? parseInt(form.bathrooms) : null,
+  //       areaSqFt:  form.areaSqFt  ? parseFloat(form.areaSqFt) : null,
+  //       latitude:  location.lat,
+  //       longitude: location.lng,
+  //     }
+
+  //     const formData = new FormData()
+  //     formData.append('property', new Blob([JSON.stringify(payload)], { type: 'application/json' }))
+
+  //     Object.keys(payload).forEach(key => {
+  //       if (payload[key] !== null && payload[key] !== '') {
+  //         formData.append(key, payload[key])
+  //       }
+  //     })
+
+  //     images.forEach(img => formData.append('images', img))
+  //     if (image360) formData.append('image360', image360)
+
+  //     await api.post('/landlord/properties', formData, {
+  //       headers: { 'Content-Type': 'multipart/form-data' }
+  //     })
+
+  //     toast.success('Property listed successfully!')
+  //     navigate('/landlord/dashboard')
+  //   } catch (err) {
+  //     toast.error(err.response?.data?.message || 'Failed to create property.')
+  //   } finally {
+  //     setLoading(false)
+  //   }
+  // }
+
   const handleSubmit = async (e) => {
     e.preventDefault()
     setLoading(true)
@@ -164,29 +203,31 @@ export default function AddPropertyPage() {
       const payload = {
         ...form,
         pricePerMonth: parseFloat(form.pricePerMonth),
-        bedrooms:  form.bedrooms  ? parseInt(form.bedrooms)  : null,
+        bedrooms: form.bedrooms ? parseInt(form.bedrooms) : null,
         bathrooms: form.bathrooms ? parseInt(form.bathrooms) : null,
-        areaSqFt:  form.areaSqFt  ? parseFloat(form.areaSqFt) : null,
-        latitude:  location.lat,
+        areaSqFt: form.areaSqFt ? parseFloat(form.areaSqFt) : null,
+        latitude: location.lat,
         longitude: location.lng,
       }
 
-      const formData = new FormData()
-      formData.append('property', new Blob([JSON.stringify(payload)], { type: 'application/json' }))
-      
-      Object.keys(payload).forEach(key => {
-        if (payload[key] !== null && payload[key] !== '') {
-          formData.append(key, payload[key])
-        }
-      })
+      // Step 1: create property with plain JSON
+      const res = await api.post('/landlord/properties', payload)
+      const propertyId = res.data.data.id
 
-      images.forEach(img => formData.append('images', img))
-      if (image360) formData.append('image360', image360)
+      // Step 2: upload standard images
+      if (images.length > 0) {
+        const fd = new FormData()
+        images.forEach(img => fd.append('files', img))  // 'files' not 'images'
+        await api.post(`/landlord/properties/${propertyId}/images?is360=false`, fd)
+      }
 
-      await api.post('/landlord/properties', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' }
-      })
-      
+      // Step 3: upload 360 image
+      if (image360) {
+        const fd = new FormData()
+        fd.append('files', image360)  // 'files' not 'image360'
+        await api.post(`/landlord/properties/${propertyId}/images?is360=true`, fd)
+      }
+
       toast.success('Property listed successfully!')
       navigate('/landlord/dashboard')
     } catch (err) {
@@ -219,7 +260,7 @@ export default function AddPropertyPage() {
             <div className="col-md-6">
               <label className="form-label">Property Type *</label>
               <select className="form-select py-3" name="type" value={form.type} onChange={handleChange} required>
-                {TYPES.map(t => <option key={t} value={t}>{t.charAt(0)+t.slice(1).toLowerCase()}</option>)}
+                {TYPES.map(t => <option key={t} value={t}>{t.charAt(0) + t.slice(1).toLowerCase()}</option>)}
               </select>
             </div>
             <div className="col-md-6">
@@ -241,16 +282,16 @@ export default function AddPropertyPage() {
             <div className="col-12">
               <label className="form-label">Standard Images <span className="text-muted fw-normal">(Multiple allowed)</span></label>
               <input type="file" className="form-control py-2" accept="image/*" multiple onChange={handleImageChange} />
-              
+
               {imagePreviews.length > 0 && (
                 <div className="d-flex gap-2 mt-3 flex-wrap">
                   {imagePreviews.map((src, i) => (
                     <div key={i} className="position-relative shadow-sm group hover-lift" style={{ width: 100, height: 100, borderRadius: 'var(--radius-md)', overflow: 'hidden' }}>
                       <img src={src} alt="Preview" className="w-100 h-100 object-fit-cover" />
-                      <button 
-                        type="button" 
+                      <button
+                        type="button"
                         onClick={() => removeImage(i)}
-                        className="btn btn-danger btn-sm position-absolute top-0 end-0 m-1 rounded-circle d-flex align-items-center justify-content-center p-0 opacity-75 hover-opacity-100" 
+                        className="btn btn-danger btn-sm position-absolute top-0 end-0 m-1 rounded-circle d-flex align-items-center justify-content-center p-0 opacity-75 hover-opacity-100"
                         style={{ width: 24, height: 24 }}
                       >
                         <i className="bi bi-x" />
@@ -260,7 +301,7 @@ export default function AddPropertyPage() {
                 </div>
               )}
             </div>
-            
+
             <div className="col-12">
               <label className="form-label">360° Virtual Tour Image <span className="text-muted fw-normal">(Optional, spherical panorama)</span></label>
               <input type="file" className="form-control py-2" accept="image/*" onChange={handleImage360Change} />
@@ -268,10 +309,10 @@ export default function AddPropertyPage() {
                 <div className="mt-3 position-relative shadow-sm border border-primary group hover-lift" style={{ width: 150, height: 100, borderRadius: 'var(--radius-md)', overflow: 'hidden' }}>
                   <img src={image360Preview} alt="360 Preview" className="w-100 h-100 object-fit-cover" />
                   <div className="position-absolute bottom-0 w-100 text-center bg-primary text-white" style={{ fontSize: '0.7rem', padding: '2px 0' }}>360° IMAGE</div>
-                  <button 
-                    type="button" 
+                  <button
+                    type="button"
                     onClick={removeImage360}
-                    className="btn btn-danger btn-sm position-absolute top-0 end-0 m-1 rounded-circle d-flex align-items-center justify-content-center p-0 opacity-75 hover-opacity-100" 
+                    className="btn btn-danger btn-sm position-absolute top-0 end-0 m-1 rounded-circle d-flex align-items-center justify-content-center p-0 opacity-75 hover-opacity-100"
                     style={{ width: 24, height: 24 }}
                   >
                     <i className="bi bi-x" />
@@ -288,25 +329,25 @@ export default function AddPropertyPage() {
               <label className="form-label d-flex justify-content-between">
                 <span>Street Address * <span className="text-muted fw-normal">(Type to search)</span></span>
               </label>
-              <input 
-                type="text" 
-                className="form-control py-3" 
-                name="address" 
-                value={form.address} 
-                onChange={handleAddressType} 
+              <input
+                type="text"
+                className="form-control py-3"
+                name="address"
+                value={form.address}
+                onChange={handleAddressType}
                 onFocus={() => { if (suggestions.length > 0) setShowSuggestions(true) }}
-                required 
-                placeholder="e.g. 15 Gairidhara Street, Ward 2" 
+                required
+                placeholder="e.g. 15 Gairidhara Street, Ward 2"
                 autoComplete="off"
               />
-              
+
               {/* Autocomplete Dropdown */}
               {showSuggestions && suggestions.length > 0 && (
                 <div className="position-absolute w-100 mt-1 shadow-lg bg-surface border border-light" style={{ zIndex: 1050, borderRadius: 'var(--radius-md)', overflow: 'hidden', background: 'var(--bg-surface)' }}>
                   {suggestions.map((s, i) => (
-                    <div 
-                      key={i} 
-                      className="p-3 border-bottom border-light cursor-pointer dropdown-item-hover" 
+                    <div
+                      key={i}
+                      className="p-3 border-bottom border-light cursor-pointer dropdown-item-hover"
                       style={{ cursor: 'pointer', transition: 'background 0.2s' }}
                       onClick={() => selectSuggestion(s)}
                       onMouseOver={(e) => e.currentTarget.style.background = 'var(--primary-light)'}
@@ -319,12 +360,12 @@ export default function AddPropertyPage() {
                 </div>
               )}
             </div>
-            
+
             <div className="col-md-6">
               <label className="form-label">City *</label>
               <input type="text" className="form-control py-3" name="city" value={form.city} onChange={handleChange} required placeholder="e.g. Kathmandu" />
             </div>
-            
+
             <div className="col-md-6">
               <label className="form-label">District *</label>
               <input type="text" className="form-control py-3" name="district" value={form.district} onChange={handleChange} required placeholder="e.g. Kathmandu" />
