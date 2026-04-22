@@ -1,5 +1,6 @@
 import React, { useRef, useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
+import { getFullImageUrl } from '@/api/axios'
 
 export default function Viewer360({ images, isOpen, onClose }) {
   const containerRef = useRef(null)
@@ -74,7 +75,8 @@ export default function Viewer360({ images, isOpen, onClose }) {
             {[...images, ...images].map((img, i) => (
               <img
                 key={i}
-                src={img.imageUrl}
+
+                src={getFullImageUrl(img.imageUrl)}
                 alt={`360-view-${i}`}
                 draggable={false}
                 style={{ height: '70vh', objectFit: 'contain', pointerEvents: 'none', userSelect: 'none' }}

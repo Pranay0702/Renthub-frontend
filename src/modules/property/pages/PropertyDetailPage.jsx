@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { toast } from 'react-toastify'
-import api from '@/api/axios'
 import { useAuth } from '@/modules/auth/context/AuthContext'
 import Viewer360 from '@/modules/property/components/Viewer360'
 import PropertyCard from '@/modules/property/components/PropertyCard'
+import api, { getFullImageUrl } from '@/api/axios'
+
 
 import 'leaflet/dist/leaflet.css'
 import L from 'leaflet'
@@ -255,7 +256,7 @@ export default function PropertyDetailPage() {
       if (!user || !id) return
       api.get(`/favorites/check/${id}`)
          .then(res => setIsSaved(res.data.data))
-         .catch(() => {})
+         .catch(() => { })
    }, [id, user])
 
    // Load how many messages student already sent to this landlord about this property
@@ -269,7 +270,7 @@ export default function PropertyDetailPage() {
             const sent = (res.data.data || []).filter(m => m.senderId === user.id).length
             setMsgCount(sent)
          })
-         .catch(() => {})
+         .catch(() => { })
    }, [user, property])
 
    const handleOpenMsg = () => {
@@ -357,8 +358,11 @@ export default function PropertyDetailPage() {
    const normalImages = property.images?.filter(i => !(i.is360 || i['360'])) || []
    const images360 = property.images?.filter(i => i.is360 || i['360']) || []
 
+
+
    const displayImg = normalImages.length > 0
-      ? normalImages[activeImg]?.imageUrl || normalImages[0]?.imageUrl
+      ? getFullImageUrl(normalImages[activeImg]?.imageUrl) || getFullImageUrl(normalImages[0]?.imageUrl)
+      // ? normalImages[activeImg]?.imageUrl || normalImages[0]?.imageUrl
       : 'https://placehold.co/1200x800?text=No+Photo+Available'
 
    return (
@@ -426,7 +430,7 @@ export default function PropertyDetailPage() {
                <div className="col-12 col-md-4 h-100 d-none d-md-flex flex-column p-0 ps-md-1">
                   <div className="h-50 pb-1 w-100 position-relative overflow-hidden"
                      onClick={() => normalImages.length > 1 && setActiveImg(1)}>
-                     <img src={normalImages.length > 1 ? normalImages[1].imageUrl : 'https://placehold.co/600x400?text=Listing'}
+                     <img src={normalImages.length > 1 ? getFullImageUrl(normalImages[1].imageUrl) : 'https://placehold.co/600x400?text=Listing'}
                         className="w-100 h-100 object-fit-cover"
                         style={{ cursor: normalImages.length > 1 ? 'pointer' : 'default', transition: 'transform 0.5s' }}
                         onMouseOver={e => { if (normalImages.length > 1) e.target.style.transform = 'scale(1.05)' }}
@@ -434,7 +438,7 @@ export default function PropertyDetailPage() {
                   </div>
                   <div className="h-50 pt-1 w-100 position-relative overflow-hidden"
                      onClick={() => normalImages.length > 2 && setActiveImg(2)}>
-                     <img src={normalImages.length > 2 ? normalImages[2].imageUrl : 'https://placehold.co/600x400?text=Listing'}
+                     <img src={normalImages.length > 2 ? getFullImageUrl(normalImages[2].imageUrl) : 'https://placehold.co/600x400?text=Listing'}
                         className="w-100 h-100 object-fit-cover"
                         style={{ cursor: normalImages.length > 2 ? 'pointer' : 'default', transition: 'transform 0.5s' }}
                         onMouseOver={e => { if (normalImages.length > 2) e.target.style.transform = 'scale(1.05)' }}
@@ -460,7 +464,8 @@ export default function PropertyDetailPage() {
                   {normalImages.map((img, i) => (
                      <img
                         key={i}
-                        src={img.imageUrl}
+                        src={getFullImageUrl(img.imageUrl)}
+                        // src={img.imageUrl}
                         className="rounded-3 object-fit-cover flex-shrink-0 shadow-sm"
                         style={{ width: 90, height: 64, cursor: 'pointer', border: activeImg === i ? '2px solid var(--primary)' : '2px solid transparent', opacity: activeImg === i ? 1 : 0.6, transition: 'all 0.2s' }}
                         loading="lazy"

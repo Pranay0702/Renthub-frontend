@@ -1,5 +1,6 @@
 import React from 'react'
 import { Link } from 'react-router-dom'
+import { getFullImageUrl } from '@/api/axios'
 
 export default function PropertyCard({ property }) {
   // After backend fix: JSON has 'isPrimary'. Fallback to 'primary' for safety.
@@ -10,7 +11,9 @@ export default function PropertyCard({ property }) {
     <Link to={`/properties/${property.id}`} className="property-card" style={{ textDecoration: 'none' }}>
       <div className="property-card-img-wrapper">
         <img
-          src={primaryImage?.imageUrl || 'https://placehold.co/400x250?text=No+Image'}
+          src={getFullImageUrl(primaryImage?.imageUrl)}
+
+          // src={primaryImage?.imageUrl || 'https://placehold.co/400x250?text=No+Image'}
           alt={property.title}
           className="property-card-img"
           onError={e => { e.target.src = 'https://placehold.co/400x250?text=No+Image' }}
@@ -56,14 +59,14 @@ export default function PropertyCard({ property }) {
             <span className="text-muted d-block" style={{ fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '0.5px', fontWeight: 700, marginBottom: '2px' }}>Monthly Rent</span>
             <span className="property-card-price">Rs. {Number(property.pricePerMonth).toLocaleString()}</span>
           </div>
-          <div 
-             className={`badge rounded-pill px-3 py-2 fw-bold text-uppercase`} 
-             style={{ 
-               fontSize: '0.7rem', 
-               letterSpacing: '0.5px',
-               background: property.status === 'AVAILABLE' ? '#dcfce7' : property.status === 'RENTED' ? '#fef3c7' : '#f1f5f9',
-               color: property.status === 'AVAILABLE' ? '#166534' : property.status === 'RENTED' ? '#92400e' : '#475569'
-             }}
+          <div
+            className={`badge rounded-pill px-3 py-2 fw-bold text-uppercase`}
+            style={{
+              fontSize: '0.7rem',
+              letterSpacing: '0.5px',
+              background: property.status === 'AVAILABLE' ? '#dcfce7' : property.status === 'RENTED' ? '#fef3c7' : '#f1f5f9',
+              color: property.status === 'AVAILABLE' ? '#166534' : property.status === 'RENTED' ? '#92400e' : '#475569'
+            }}
           >
             {property.status}
           </div>
