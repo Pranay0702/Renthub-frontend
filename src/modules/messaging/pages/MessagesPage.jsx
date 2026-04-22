@@ -1,12 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { toast } from 'react-toastify'
-import { useNavigate } from 'react-router-dom'
-import api from '@/api/axios'
+import { useNavigate, useLocation } from 'react-router-dom'
+import api, { getFullImageUrl } from '@/api/axios'
 import { useAuth } from '@/modules/auth/context/AuthContext'
 
 export default function MessagesPage() {
   const { user } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
   const [messages, setMessages] = useState([])
   const [conversations, setConversations] = useState([])
   const [selected, setSelected] = useState(null)
@@ -27,6 +28,7 @@ export default function MessagesPage() {
         msgs.forEach(m => {
           const otherId = m.senderId === user.id ? m.receiverId : m.senderId
           const otherName = m.senderId === user.id ? m.receiverName : m.senderName
+          const otherImage = m.senderId === user.id ? m.receiverImage : m.senderImage
           const key = `${m.propertyId}_${otherId}`
           if (!convMap.has(key)) {
             convMap.set(key, {
@@ -34,16 +36,31 @@ export default function MessagesPage() {
               propertyTitle: m.propertyTitle,
               otherUserId: otherId,
               otherName,
+              otherImage,
               lastMessage: m.content,
               lastTime: m.sentAt,
             })
           }
         })
-        setConversations(Array.from(convMap.values()))
+        let convos = Array.from(convMap.values())
+        
+        // Inject new conversation from state if needed
+        const newConv = location.state?.newConversation
+        if (newConv) {
+          const key = `${newConv.propertyId}_${newConv.otherUserId}`
+          if (!convMap.has(key)) {
+            convos = [newConv, ...convos]
+          }
+          setSelected(newConv)
+          // clear state so refresh doesn't keep injecting it if we don't want to, though harmless
+          window.history.replaceState({}, document.title)
+        }
+
+        setConversations(convos)
       })
       .catch(() => toast.error('Failed to load messages'))
       .finally(() => setLoading(false))
-  }, [user.id])
+  }, [user.id, location.state])
 
   useEffect(() => {
     if (!selected) return
@@ -139,10 +156,10 @@ export default function MessagesPage() {
                 >
                   <div className="d-flex align-items-center gap-3">
                     <div
-                      className="rounded-circle d-flex align-items-center justify-content-center text-white fw-bold shadow-sm"
+                      className="rounded-circle d-flex align-items-center justify-content-center text-white fw-bold shadow-sm overflow-hidden"
                       style={{ width: 44, height: 44, background: isActive ? 'linear-gradient(135deg, var(--primary), var(--accent))' : 'var(--secondary)', fontSize: '1.1rem', flexShrink: 0 }}
                     >
-                      {conv.otherName?.charAt(0)}
+                      {conv.otherImage ? <img src={getFullImageUrl(conv.otherImage)} className="w-100 h-100 object-fit-cover" /> : conv.otherName?.charAt(0)}
                     </div>
                     <div className="w-100" style={{ overflow: 'hidden' }}>
                       <div className="d-flex justify-content-between align-items-center mb-1">
@@ -178,12 +195,13 @@ export default function MessagesPage() {
           ) : (
             <>
               {/* Chat header */}
-              <div className="px-4 py-3 border-bottom bg-white z-3 position-relative d-flex justify-content-between align-items-center shadow-sm" style={{ borderColor: 'var(--border-light)' }}>                <div className="d-flex align-items-center gap-3">
+              <div className="px-4 py-3 border-bottom bg-white z-3 position-relative d-flex justify-content-between align-items-center shadow-sm" style={{ borderColor: 'var(--border-light)' }}>
+                <div className="d-flex align-items-center gap-3">
                 <div
-                  className="rounded-circle d-flex align-items-center justify-content-center text-white fw-bold shadow-sm"
+                  className="rounded-circle d-flex align-items-center justify-content-center text-white fw-bold shadow-sm overflow-hidden"
                   style={{ width: 44, height: 44, background: 'linear-gradient(135deg, var(--primary), var(--accent))', fontSize: '1.1rem' }}
                 >
-                  {selected.otherName?.charAt(0)}
+                  {selected.otherImage ? <img src={getFullImageUrl(selected.otherImage)} className="w-100 h-100 object-fit-cover" /> : selected.otherName?.charAt(0)}
                 </div>
                 <div>
                   <h5 className="fw-bold mb-0" style={{ fontFamily: 'Outfit', color: 'var(--secondary)' }}>{selected.otherName}</h5>
@@ -285,8 +303,8 @@ export default function MessagesPage() {
                     <div key={msg.id} className={`d-flex ${isMine ? 'justify-content-end' : 'justify-content-start'} mb-3`}>
                       <div className="d-flex align-items-end gap-2" style={{ maxWidth: '75%' }}>
                         {showAvatar ? (
-                          <div className="rounded-circle bg-secondary text-white d-flex align-items-center justify-content-center flex-shrink-0" style={{ width: 28, height: 28, fontSize: '0.7rem', fontWeight: 700 }}>
-                            {selected.otherName.charAt(0)}
+                          <div className="rounded-circle bg-secondary text-white d-flex align-items-center justify-content-center flex-shrink-0 overflow-hidden border border-white" style={{ width: 28, height: 28, fontSize: '0.7rem', fontWeight: 700 }}>
+                            {selected.otherImage ? <img src={getFullImageUrl(selected.otherImage)} className="w-100 h-100 object-fit-cover" /> : selected.otherName.charAt(0)}
                           </div>
                         ) : !isMine ? (
                           <div style={{ width: 28 }} />

@@ -2,7 +2,7 @@ import React, { useRef } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '@/modules/auth/context/AuthContext'
 import { useState, useEffect } from 'react'
-import api from '@/api/axios'
+import api, { getFullImageUrl } from '@/api/axios'
 
 export default function Navbar() {
   const { user, logout, isLandlord, isStudent } = useAuth()
@@ -229,10 +229,14 @@ useEffect(() => {
                     data-bs-toggle="dropdown" aria-expanded="false"
                   >
                     <span
-                      className="d-inline-flex align-items-center justify-content-center rounded-circle text-white shadow-sm"
+                      className="d-inline-flex align-items-center justify-content-center rounded-circle text-white shadow-sm overflow-hidden"
                       style={{ width: 32, height: 32, background: 'linear-gradient(135deg, var(--primary), var(--accent))', fontSize: '0.85rem', fontWeight: 700 }}
                     >
-                      {user.fullName?.charAt(0).toUpperCase()}
+                      {user.profileImage ? (
+                        <img src={getFullImageUrl(user.profileImage)} alt="Avatar" className="w-100 h-100 object-fit-cover" />
+                      ) : (
+                        user.fullName?.charAt(0).toUpperCase()
+                      )}
                     </span>
                     {user.fullName?.split(' ')[0]}
                     <i className="bi bi-chevron-down ms-1 text-muted" style={{ fontSize: '0.7rem' }} />

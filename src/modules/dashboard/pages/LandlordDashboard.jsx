@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { toast } from 'react-toastify'
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
-import api from '@/api/axios'
+import api, { getFullImageUrl } from '@/api/axios'
 import { useAuth } from '@/modules/auth/context/AuthContext'
 
 // Analytics data is now generated dynamically inside the component
@@ -224,7 +224,7 @@ export default function LandlordDashboard() {
 
                 {/* Image */}
                 <div className="position-relative" style={{ height: 220 }}>
-                  <img src={p.images?.[0]?.imageUrl || 'https://placehold.co/600x400?text=No+Photo'} className="w-100 h-100 object-fit-cover" alt={p.title} />
+                <img src={getFullImageUrl(p.images?.[0]?.imageUrl, 'https://placehold.co/600x400?text=No+Photo')} className="w-100 h-100 object-fit-cover" alt={p.title} />
                   <div className="position-absolute w-100 h-100 top-0 start-0" style={{ background: 'linear-gradient(to top, rgba(15,23,42,0.8), transparent)' }}></div>
 
                   <div className="position-absolute bottom-0 start-0 w-100 p-4">
@@ -294,9 +294,9 @@ export default function LandlordDashboard() {
                 <div key={r.id} className="card border-0 shadow-sm p-4 hover-lift" style={{ borderRadius: 'var(--radius-xl)', background: 'var(--bg-surface)', borderLeft: `4px solid ${s.color}` }}>
                   <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
                     <div className="d-flex align-items-center gap-3">
-                      <div className="rounded-circle text-white d-flex align-items-center justify-content-center fw-bold shadow-sm"
+                      <div className="rounded-circle text-white d-flex align-items-center justify-content-center fw-bold shadow-sm overflow-hidden"
                         style={{ width: 46, height: 46, fontSize: '1.1rem', background: 'linear-gradient(135deg, var(--primary), var(--accent))', flexShrink: 0 }}>
-                        {(r.studentName || 'S').charAt(0)}
+                        {r.studentImage ? <img src={getFullImageUrl(r.studentImage)} className="w-100 h-100 object-fit-cover" /> : (r.studentName || 'S').charAt(0)}
                       </div>
                       <div>
                         <div className="fw-bolder" style={{ fontFamily: 'Outfit', fontSize: '1rem', color: 'var(--secondary)' }}>

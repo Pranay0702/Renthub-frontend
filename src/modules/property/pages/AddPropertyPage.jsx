@@ -82,7 +82,7 @@ export default function AddPropertyPage() {
 
   const handleImageChange = (e) => {
     if (e.target.files) {
-      setImages(Array.from(e.target.files))
+      setImages(prev => [...prev, ...Array.from(e.target.files)])
     }
   }
 
@@ -90,6 +90,14 @@ export default function AddPropertyPage() {
     if (e.target.files && e.target.files[0]) {
       setImage360(e.target.files[0])
     }
+  }
+
+  const removeImage = (index) => {
+    setImages(prev => prev.filter((_, i) => i !== index))
+  }
+
+  const removeImage360 = () => {
+    setImage360(null)
   }
 
   // Forward Geocoding (Typing address)
@@ -237,8 +245,16 @@ export default function AddPropertyPage() {
               {imagePreviews.length > 0 && (
                 <div className="d-flex gap-2 mt-3 flex-wrap">
                   {imagePreviews.map((src, i) => (
-                    <div key={i} className="position-relative shadow-sm" style={{ width: 100, height: 100, borderRadius: 'var(--radius-md)', overflow: 'hidden' }}>
+                    <div key={i} className="position-relative shadow-sm group hover-lift" style={{ width: 100, height: 100, borderRadius: 'var(--radius-md)', overflow: 'hidden' }}>
                       <img src={src} alt="Preview" className="w-100 h-100 object-fit-cover" />
+                      <button 
+                        type="button" 
+                        onClick={() => removeImage(i)}
+                        className="btn btn-danger btn-sm position-absolute top-0 end-0 m-1 rounded-circle d-flex align-items-center justify-content-center p-0 opacity-75 hover-opacity-100" 
+                        style={{ width: 24, height: 24 }}
+                      >
+                        <i className="bi bi-x" />
+                      </button>
                     </div>
                   ))}
                 </div>
@@ -249,9 +265,17 @@ export default function AddPropertyPage() {
               <label className="form-label">360° Virtual Tour Image <span className="text-muted fw-normal">(Optional, spherical panorama)</span></label>
               <input type="file" className="form-control py-2" accept="image/*" onChange={handleImage360Change} />
               {image360Preview && (
-                <div className="mt-3 position-relative shadow-sm border border-primary" style={{ width: 150, height: 100, borderRadius: 'var(--radius-md)', overflow: 'hidden' }}>
+                <div className="mt-3 position-relative shadow-sm border border-primary group hover-lift" style={{ width: 150, height: 100, borderRadius: 'var(--radius-md)', overflow: 'hidden' }}>
                   <img src={image360Preview} alt="360 Preview" className="w-100 h-100 object-fit-cover" />
                   <div className="position-absolute bottom-0 w-100 text-center bg-primary text-white" style={{ fontSize: '0.7rem', padding: '2px 0' }}>360° IMAGE</div>
+                  <button 
+                    type="button" 
+                    onClick={removeImage360}
+                    className="btn btn-danger btn-sm position-absolute top-0 end-0 m-1 rounded-circle d-flex align-items-center justify-content-center p-0 opacity-75 hover-opacity-100" 
+                    style={{ width: 24, height: 24 }}
+                  >
+                    <i className="bi bi-x" />
+                  </button>
                 </div>
               )}
             </div>

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { toast } from 'react-toastify'
-import api from '@/api/axios'
+import api, { getFullImageUrl } from '@/api/axios'
 
 export default function UserProfilePage() {
   const { userId } = useParams()
@@ -36,12 +36,19 @@ export default function UserProfilePage() {
       <div className="panel p-0 overflow-hidden shadow-lg border-0">
         {/* Header banner */}
         <div className="position-relative" style={{ height: 140, background: 'linear-gradient(135deg, var(--primary) 0%, var(--accent, #6366f1) 100%)' }}>
+          {profile.bannerImage && (
+            <img src={getFullImageUrl(profile.bannerImage)} alt="Banner" className="w-100 h-100 object-fit-cover" />
+          )}
           <div className="position-absolute" style={{ bottom: -48, left: 36 }}>
             <div
-              className="rounded-circle d-flex align-items-center justify-content-center text-white fw-bolder shadow-lg border border-3 border-white"
+              className="rounded-circle d-flex align-items-center justify-content-center text-white fw-bolder shadow-lg border border-3 border-white overflow-hidden"
               style={{ width: 96, height: 96, fontSize: '2rem', fontFamily: 'Outfit', background: 'var(--primary-dark, #3730a3)' }}
             >
-              {initials}
+              {profile.profileImage ? (
+                <img src={getFullImageUrl(profile.profileImage)} alt="Profile" className="w-100 h-100 object-fit-cover" />
+              ) : (
+                initials
+              )}
             </div>
           </div>
         </div>

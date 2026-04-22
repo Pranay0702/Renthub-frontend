@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { toast } from 'react-toastify'
-import api from '@/api/axios'
+import api, { getFullImageUrl } from '@/api/axios'
 import { MapContainer, TileLayer, Marker, useMapEvents, useMap } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
 import L from 'leaflet'
@@ -100,6 +100,21 @@ export default function EditPropertyPage() {
   }, [image360])
 
   const handleChange = e => setForm(p => ({ ...p, [e.target.name]: e.target.value }))
+
+  const removeNewImage = (index) => {
+    setNewImages(prev => prev.filter((_, i) => i !== index))
+  }
+
+  const deleteExistingImage = async (imageId) => {
+    if (!window.confirm("Are you sure you want to delete this image? It will be removed immediately.")) return
+    try {
+      await api.delete(`/landlord/properties/${id}/images/${imageId}`)
+      setExistingImages(prev => prev.filter(img => img.id !== imageId))
+      toast.success("Image deleted successfully")
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Failed to delete image")
+    }
+  }
 
   // Forward geocoding
   const handleAddressType = async (e) => {
@@ -246,10 +261,19 @@ export default function EditPropertyPage() {
                 <label className="form-label">Current Images</label>
                 <div className="d-flex gap-2 flex-wrap mt-2">
                   {existingImages.map((img, i) => (
-                    <div key={i} className="position-relative shadow-sm" style={{ width: 100, height: 100, borderRadius: 'var(--radius-md)', overflow: 'hidden', border: img.is360 ? '2px solid var(--primary)' : '2px solid var(--border-light)' }}>
-                      <img src={img.imageUrl} alt="" className="w-100 h-100 object-fit-cover" />
+                    <div key={i} className="position-relative shadow-sm group hover-lift" style={{ width: 100, height: 100, borderRadius: 'var(--radius-md)', overflow: 'hidden', border: img.is360 ? '2px solid var(--primary)' : '2px solid var(--border-light)' }}>
+                      <img src={getFullImageUrl(img.imageUrl)} alt="" className="w-100 h-100 object-fit-cover" />
                       {img.is360 && <div className="position-absolute bottom-0 w-100 text-center bg-primary text-white" style={{ fontSize: '0.6rem', padding: '1px 0' }}>360°</div>}
                       {img.isPrimary && <div className="position-absolute top-0 start-0 badge bg-success" style={{ fontSize: '0.55rem', margin: 4 }}>Main</div>}
+                      <button 
+                        type="button" 
+                        onClick={() => deleteExistingImage(img.id)}
+                        className="btn btn-danger btn-sm position-absolute top-0 end-0 m-1 rounded-circle d-flex align-items-center justify-content-center p-0 opacity-75 hover-opacity-100" 
+                        style={{ width: 24, height: 24 }}
+                        title="Delete Image"
+                      >
+                        <i className="bi bi-trash" />
+                      </button>
                     </div>
                   ))}
                 </div>
@@ -262,8 +286,16 @@ export default function EditPropertyPage() {
               {newImagePreviews.length > 0 && (
                 <div className="d-flex gap-2 mt-3 flex-wrap">
                   {newImagePreviews.map((src, i) => (
-                    <div key={i} className="shadow-sm" style={{ width: 100, height: 100, borderRadius: 'var(--radius-md)', overflow: 'hidden' }}>
+                    <div key={i} className="position-relative shadow-sm group hover-lift" style={{ width: 100, height: 100, borderRadius: 'var(--radius-md)', overflow: 'hidden' }}>
                       <img src={src} alt="New" className="w-100 h-100 object-fit-cover" />
+                      <button 
+                        type="button" 
+                        onClick={() => removeNewImage(i)}
+                        className="btn btn-danger btn-sm position-absolute top-0 end-0 m-1 rounded-circle d-flex align-items-center justify-content-center p-0 opacity-75 hover-opacity-100" 
+                        style={{ width: 24, height: 24 }}
+                      >
+                        <i className="bi bi-x" />
+                      </button>
                     </div>
                   ))}
                 </div>
@@ -274,9 +306,17 @@ export default function EditPropertyPage() {
               <label className="form-label">Replace 360° Virtual Tour <span className="text-muted fw-normal">(Optional, spherical panorama)</span></label>
               <input type="file" className="form-control py-2" accept="image/*" onChange={e => e.target.files?.[0] && setImage360(e.target.files[0])} />
               {image360Preview && (
-                <div className="mt-3 position-relative shadow-sm border border-primary" style={{ width: 150, height: 100, borderRadius: 'var(--radius-md)', overflow: 'hidden' }}>
+                <div className="mt-3 position-relative shadow-sm border border-primary group hover-lift" style={{ width: 150, height: 100, borderRadius: 'var(--radius-md)', overflow: 'hidden' }}>
                   <img src={image360Preview} alt="360 Preview" className="w-100 h-100 object-fit-cover" />
                   <div className="position-absolute bottom-0 w-100 text-center bg-primary text-white" style={{ fontSize: '0.7rem', padding: '2px 0' }}>360° NEW</div>
+                  <button 
+                    type="button" 
+                    onClick={() => setImage360(null)}
+                    className="btn btn-danger btn-sm position-absolute top-0 end-0 m-1 rounded-circle d-flex align-items-center justify-content-center p-0 opacity-75 hover-opacity-100" 
+                    style={{ width: 24, height: 24 }}
+                  >
+                    <i className="bi bi-x" />
+                  </button>
                 </div>
               )}
             </div>

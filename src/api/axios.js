@@ -5,6 +5,12 @@ const api = axios.create({
   headers: { 'Content-Type': 'application/json' },
 })
 
+export const getFullImageUrl = (url, fallback = 'https://placehold.co/400x400?text=No+Image') => {
+  if (!url) return fallback;
+  if (url.startsWith('http') || url.startsWith('data:')) return url;
+  return `http://localhost:8080${url.startsWith('/') ? '' : '/'}${url}`;
+};
+
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('token')
   if (token) config.headers.Authorization = `Bearer ${token}`

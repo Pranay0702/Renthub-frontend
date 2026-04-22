@@ -2,7 +2,7 @@ import React, { useState, useRef } from 'react'
 import { useAuth } from '@/modules/auth/context/AuthContext'
 import { toast } from 'react-toastify'
 import { useNavigate } from 'react-router-dom'
-import api from '@/api/axios'
+import api, { getFullImageUrl } from '@/api/axios'
 
 // ── Helpers ──────────────────────────────────────────────────────
 function InfoRow({ icon, label, value }) {
@@ -170,7 +170,7 @@ export default function ProfilePage() {
         {/* Banner */}
         <div className="position-relative" style={{ height: 150 }}>
           {user.bannerImage
-            ? <img src={user.bannerImage} alt="Banner" className="w-100 h-100 object-fit-cover" />
+            ? <img src={getFullImageUrl(user.bannerImage)} alt="Banner" className="w-100 h-100 object-fit-cover" />
             : <div style={{ height: '100%', background: 'linear-gradient(135deg, var(--primary) 0%, #6366f1 100%)' }} />
           }
           {/* Banner upload overlay */}
@@ -195,7 +195,7 @@ export default function ProfilePage() {
             overflow: 'hidden', background: 'white'
           }}>
             {user.profileImage
-              ? <img src={user.profileImage} alt="Profile" className="w-100 h-100 object-fit-cover" />
+              ? <img src={getFullImageUrl(user.profileImage)} alt="Profile" className="w-100 h-100 object-fit-cover" />
               : <div style={{ width: '100%', height: '100%', background: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'Outfit', fontWeight: 800, fontSize: '2.2rem', color: 'white' }}>
                   {initials}
                 </div>
