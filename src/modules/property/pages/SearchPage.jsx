@@ -13,7 +13,7 @@ import iconShadow from 'leaflet/dist/images/marker-shadow.png'
 // Fix default Leaflet marker icon
 L.Marker.prototype.options.icon = L.icon({ iconUrl: icon, shadowUrl: iconShadow })
 
-const CITIES = ['Kathmandu', 'Lalitpur', 'Bhaktapur', 'Pokhara', 'Chitwan', 'Biratnagar']
+const CITIES = ['Kathmandu', 'Lalitpur', 'Bhaktapur', 'Pokhara', 'Chitwan', 'Biratnagar', 'Itahari']
 const TYPES = ['ROOM', 'FLAT', 'APARTMENT', 'HOSTEL']
 
 // City center coordinates for map initial view
@@ -24,37 +24,94 @@ const CITY_COORDS = {
   Pokhara: [28.2096, 83.9856],
   Chitwan: [27.5291, 84.3542],
   Biratnagar: [26.4525, 87.2718],
+  Itahari: [26.6619, 87.2742],
   default: [27.7172, 85.3240],
 }
 
-// Custom price marker icon using CSS for hover
-function makePriceIcon(price, isHovered) {
-  const label = price >= 100000
-    ? `${(price / 100000).toFixed(1)}L`
-    : price >= 1000
-      ? `${Math.round(price / 1000)}k`
-      : `${price}`
+const EMPTY_FILTERS = {
+  city: '', type: '', minPrice: '', maxPrice: '', keyword: '', sort: 'newest',
+  collegeId: '', maxDistanceKm: '25', amenityIds: [], gender: '',
+}
+
+function parseFiltersFromSearch(search) {
+  const params = new URLSearchParams(search)
+  const amenityParam = params.get('amenityIds')
+  return {
+    ...EMPTY_FILTERS,
+    keyword: params.get('keyword') || '',
+    city: params.get('city') || '',
+    type: (params.get('type') || '').toUpperCase(),
+    minPrice: params.get('minPrice') || '',
+    maxPrice: params.get('maxPrice') || '',
+    collegeId: params.get('collegeId') || '',
+    maxDistanceKm: params.get('maxDistanceKm') || '25',
+    gender: params.get('gender') || '',
+    sort: params.get('sort') || 'newest',
+    amenityIds: amenityParam ? amenityParam.split(',').filter(Boolean) : [],
+  }
+}
+
+function paginationPages(current, total) {
+  if (total <= 7) return Array.from({ length: total }, (_, i) => i)
+  const start = Math.max(0, Math.min(current - 3, total - 7))
+  return Array.from({ length: 7 }, (_, i) => start + i)
+}
+
+const TYPE_CONFIG = {
+  HOSTEL:    { icon: 'bi-building-fill',    color: '#a855f7', pinClass: 'pin-hostel' },
+  APARTMENT: { icon: 'bi-buildings-fill',   color: '#3b82f6', pinClass: 'pin-apartment' },
+  FLAT:      { icon: 'bi-house-door-fill',  color: '#6366f1', pinClass: 'pin-flat' },
+  ROOM:      { icon: 'bi-door-closed-fill', color: '#ec4899', pinClass: 'pin-room' },
+}
+
+const getPropertyType = (property) =>
+  (property?.propertyType || property?.type || 'FLAT').toUpperCase()
+
+function makeTypeIcon(propertyType, isHovered) {
+  const type = (propertyType || 'FLAT').toUpperCase()
+  const config = TYPE_CONFIG[type] || TYPE_CONFIG.FLAT
 
   return L.divIcon({
     className: 'custom-leaflet-marker',
-    iconSize: null,
-    iconAnchor: [35, 42],
-    popupAnchor: [0, -42],
+    iconSize: [36, 44],
+    iconAnchor: [18, 44],
+    popupAnchor: [0, -44],
     html: `
-      <div class="price-marker-bubble ${isHovered ? 'is-hovered' : ''}">
-        Rs.${label}
-        <div class="price-marker-tail"></div>
+      <div class="map-type-pin ${config.pinClass} ${isHovered ? 'is-hovered' : ''}">
+        <div class="map-type-pin-head">
+          <i class="bi ${config.icon}"></i>
+        </div>
+        <div class="map-type-pin-tail"></div>
       </div>`,
   })
 }
 
-// Moves the map center when the city filter changes
-function MapController({ city }) {
+function makeCollegeIcon(name, isSelected) {
+  return L.divIcon({
+    className: 'custom-college-marker',
+    iconSize: null,
+    iconAnchor: [16, 16],
+    popupAnchor: [0, -16],
+    html: `
+      <div class="college-marker-bubble ${isSelected ? 'is-selected' : ''}">
+        <i class="bi bi-mortarboard-fill"></i>
+        <span class="college-marker-tooltip">${name}</span>
+      </div>`,
+  })
+}
+
+// Moves the map center when city or college filter changes
+function MapController({ city, colleges, collegeId }) {
   const map = useMap()
   useEffect(() => {
+    const college = colleges.find(c => String(c.id) === String(collegeId))
+    if (college?.latitude && college?.longitude) {
+      map.flyTo([college.latitude, college.longitude], 14, { duration: 1.2 })
+      return
+    }
     const coords = CITY_COORDS[city] || CITY_COORDS.default
     map.flyTo(coords, city ? 14 : 12, { duration: 1.2 })
-  }, [city, map])
+  }, [city, collegeId, colleges, map])
   return null
 }
 
@@ -64,7 +121,7 @@ const MemoizedMarker = memo(({ property, isHovered, onHover, onClick, onNavigate
   return (
     <Marker
       position={[property.latitude, property.longitude]}
-      icon={makePriceIcon(property.pricePerMonth, isHovered)}
+      icon={makeTypeIcon(getPropertyType(property), isHovered)}
       eventHandlers={{
         mouseover: () => onHover(property.id),
         mouseout: () => onHover(null),
@@ -84,19 +141,19 @@ const MemoizedMarker = memo(({ property, isHovered, onHover, onClick, onNavigate
               alt={property.title}
               onError={e => { e.target.src = 'https://placehold.co/220x120?text=No+Image' }}
             />
-            <div style={{ position: 'absolute', bottom: 8, left: 8, background: 'rgba(15,23,42,0.85)', backdropFilter: 'blur(4px)', color: 'white', padding: '2px 8px', borderRadius: 12, fontSize: 11, fontWeight: 600 }}>
-              {property.type}
+            <div style={{ position: 'absolute', bottom: 8, left: 8, background: 'rgba(9,9,11,0.85)', backdropFilter: 'blur(4px)', color: 'white', padding: '2px 8px', borderRadius: 12, fontSize: 11, fontWeight: 600 }}>
+              {getPropertyType(property)}
             </div>
           </div>
           <div style={{ padding: '12px 16px' }}>
             <div style={{ fontWeight: 800, color: 'var(--primary)', fontSize: 16, marginBottom: 4, fontFamily: 'Outfit' }}>
               Rs. {Number(property.pricePerMonth).toLocaleString()}
-              <span style={{ fontWeight: 500, color: '#64748b', fontSize: 12 }}>/mo</span>
+              <span style={{ fontWeight: 500, color: 'var(--text-muted)', fontSize: 12 }}>/mo</span>
             </div>
-            <div style={{ fontWeight: 600, fontSize: 14, color: '#0f172a', marginBottom: 4, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            <div style={{ fontWeight: 600, fontSize: 14, color: 'var(--text-main)', marginBottom: 4, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
               {property.title}
             </div>
-            <div style={{ fontSize: 12, color: '#64748b', display: 'flex', alignItems: 'center', gap: 4 }}>
+            <div style={{ fontSize: 12, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 4 }}>
               <i className="bi bi-geo-alt-fill text-muted" />
               <span className="text-truncate">{property.city}</span>
             </div>
@@ -149,18 +206,16 @@ export default function SearchPage() {
   const [showFilters, setShowFilters] = useState(false)
   const [mapView, setMapView] = useState(true)  // toggle on mobile
 
-  const [filters, setFilters] = useState({
-    city: '', type: '', minPrice: '', maxPrice: '', keyword: '', sort: 'newest',
-  })
+  const [colleges, setColleges] = useState([])
+  const [amenityList, setAmenityList] = useState([])
+  const [filters, setFilters] = useState(() => parseFiltersFromSearch(location.search))
 
-  // read ?keyword= from homepage hero search
   useEffect(() => {
-    const params = new URLSearchParams(location.search)
-    const kw = params.get('keyword')
-    if (kw) setFilters(f => ({ ...f, keyword: kw }))
-  }, [location.search])
+    api.get('/colleges').then(res => setColleges(res.data.data || [])).catch(() => {})
+    api.get('/amenities').then(res => setAmenityList(res.data.data || [])).catch(() => {})
+  }, [])
 
-  const fetchProperties = useCallback(async (p = 0, f = filters) => {
+  const fetchProperties = useCallback(async (p = 0, f) => {
     setLoading(true)
     setError(null)
     try {
@@ -170,16 +225,19 @@ export default function SearchPage() {
       if (f.minPrice) params.minPrice = f.minPrice
       if (f.maxPrice) params.maxPrice = f.maxPrice
       if (f.keyword) params.keyword = f.keyword
-      if (f.sort === 'price_asc') params.sort = 'pricePerMonth,asc'
-      if (f.sort === 'price_desc') params.sort = 'pricePerMonth,desc'
+      if (f.collegeId) {
+        params.collegeId = f.collegeId
+        if (f.maxDistanceKm) params.maxDistanceKm = f.maxDistanceKm
+      }
+      if (f.amenityIds?.length) params.amenityIds = f.amenityIds.join(',')
+      if (f.gender) params.gender = f.gender
+      if (f.sort === 'price_asc') params.sort = 'rentAmount,asc'
+      else if (f.sort === 'price_desc') params.sort = 'rentAmount,desc'
+      else if (f.sort === 'newest') params.sort = 'createdAt,desc'
 
       const res = await api.get('/properties', { params })
       let data = res.data.data || res.data;
       let fetchedProps = data.content || (Array.isArray(data) ? data : []);
-      
-      if (f.sort === 'price_asc') fetchedProps.sort((a,b) => a.pricePerMonth - b.pricePerMonth);
-      if (f.sort === 'price_desc') fetchedProps.sort((a,b) => b.pricePerMonth - a.pricePerMonth);
-      if (f.sort === 'newest') fetchedProps.sort((a,b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
 
       setProperties([...fetchedProps])
       setTotalPages(data.totalPages || 1)
@@ -192,19 +250,47 @@ export default function SearchPage() {
     }
   }, [])
 
-  useEffect(() => { fetchProperties(0, filters) }, [fetchProperties])
+  useEffect(() => {
+    const parsed = parseFiltersFromSearch(location.search)
+    setFilters(parsed)
+    fetchProperties(0, parsed)
+  }, [location.search, fetchProperties])
+
+  const applyCollegeFilter = useCallback((collegeId) => {
+    const id = String(collegeId)
+    setFilters(prev => {
+      const next = { ...prev, collegeId: id }
+      fetchProperties(0, next)
+      return next
+    })
+  }, [fetchProperties])
 
   const handleSearch = (e) => { e.preventDefault(); fetchProperties(0, filters) }
-  const handleChange = (e) => setFilters(f => ({ ...f, [e.target.name]: e.target.value }))
+  const handleChange = (e) => {
+    const { name, value } = e.target
+    setFilters(f => {
+      const next = { ...f, [name]: value }
+      if (name === 'collegeId') fetchProperties(0, next)
+      return next
+    })
+  }
+  const toggleAmenity = (id) => {
+    setFilters(f => {
+      const ids = f.amenityIds.includes(id) ? f.amenityIds.filter(x => x !== id) : [...f.amenityIds, id]
+      return { ...f, amenityIds: ids }
+    })
+  }
+
   const clearFilters = () => {
-    const empty = { city: '', type: '', minPrice: '', maxPrice: '', keyword: '', sort: 'newest' }
-    setFilters(empty)
-    fetchProperties(0, empty)
+    setFilters(EMPTY_FILTERS)
+    fetchProperties(0, EMPTY_FILTERS)
     setShowFilters(false)
+    if (location.search) navigate('/search', { replace: true })
   }
 
   const mapped = properties.filter(p => p.latitude && p.longitude)
   const hasFilters = filters.city || filters.type || filters.minPrice || filters.maxPrice || filters.keyword
+    || filters.collegeId || filters.amenityIds?.length || filters.gender
 
   const mapCenter = CITY_COORDS[filters.city] || CITY_COORDS.default
 
@@ -220,8 +306,7 @@ export default function SearchPage() {
 
       {/* ── TOP SEARCH BAR (premium design) ── */}
       <div
-        className="bg-white border-bottom"
-        style={{ flexShrink: 0, zIndex: 100, boxShadow: '0 4px 20px rgba(0,0,0,0.03)' }}
+        style={{ flexShrink: 0, zIndex: 100, background: 'var(--bg-surface)', borderBottom: '1px solid var(--border-subtle)' }}
       >
         <div className="container-fluid px-3 px-md-4 py-2">
           <form onSubmit={handleSearch}>
@@ -229,12 +314,12 @@ export default function SearchPage() {
 
               {/* Keyword */}
               <div className="position-relative flex-grow-1" style={{ minWidth: 160, maxWidth: 320 }}>
-                <i className="bi bi-search position-absolute text-muted"
-                  style={{ left: 16, top: '50%', transform: 'translateY(-50%)', fontSize: '0.9rem', zIndex: 2 }} />
+                <i className="bi bi-search position-absolute"
+                  style={{ left: 16, top: '50%', transform: 'translateY(-50%)', fontSize: '0.9rem', zIndex: 2, color: 'var(--text-muted)' }} />
                 <input
                   type="text"
-                  className="form-control rounded-pill border-0 bg-light px-5"
-                  style={{ fontSize: '0.9rem', height: 44, fontWeight: 500 }}
+                  className="form-control"
+                  style={{ fontSize: '0.9rem', height: 44, fontWeight: 500, paddingLeft: '2.75rem', borderRadius: 'var(--r-pill)' }}
                   placeholder="Address, neighborhood, zip..."
                   name="keyword" value={filters.keyword} onChange={handleChange}
                 />
@@ -242,8 +327,8 @@ export default function SearchPage() {
 
               {/* City */}
               <select
-                className="form-select rounded-pill border-0 bg-light"
-                style={{ width: 'auto', minWidth: 140, fontSize: '0.9rem', height: 44, fontWeight: 500 }}
+                className="form-select"
+                style={{ width: 'auto', minWidth: 140, fontSize: '0.9rem', height: 44, fontWeight: 500, borderRadius: 'var(--r-pill)' }}
                 name="city" value={filters.city} onChange={e => { handleChange(e); fetchProperties(0, { ...filters, city: e.target.value }) }}
               >
                 <option value="">Any City</option>
@@ -252,8 +337,8 @@ export default function SearchPage() {
 
               {/* Type */}
               <select
-                className="form-select rounded-pill border-0 bg-light"
-                style={{ width: 'auto', minWidth: 140, fontSize: '0.9rem', height: 44, fontWeight: 500 }}
+                className="form-select"
+                style={{ width: 'auto', minWidth: 140, fontSize: '0.9rem', height: 44, fontWeight: 500, borderRadius: 'var(--r-pill)' }}
                 name="type" value={filters.type} onChange={e => { handleChange(e); fetchProperties(0, { ...filters, type: e.target.value }) }}
               >
                 <option value="">Any Type</option>
@@ -264,8 +349,16 @@ export default function SearchPage() {
               <button
                 type="button"
                 onClick={() => setShowFilters(s => !s)}
-                className={`btn rounded-pill d-flex align-items-center gap-2 ${showFilters || hasFilters ? 'btn-primary' : 'btn-light border text-dark px-4'}`}
-                style={{ height: 44, fontSize: '0.9rem', fontWeight: 600, whiteSpace: 'nowrap' }}
+                className={`btn rounded-pill d-flex align-items-center gap-2 ${showFilters || hasFilters ? 'btn-primary' : 'btn-rh-outline px-4'}`}
+                style={{
+                  height: 44,
+                  fontSize: '0.9rem',
+                  fontWeight: 600,
+                  whiteSpace: 'nowrap',
+                  background: showFilters || hasFilters ? '' : 'var(--bg-elevated)',
+                  color: showFilters || hasFilters ? '#fff' : 'var(--text-sub)',
+                  border: showFilters || hasFilters ? '1px solid transparent' : '1px solid var(--border-light)'
+                }}
               >
                 <i className="bi bi-sliders2" />
                 Filters
@@ -283,8 +376,8 @@ export default function SearchPage() {
 
               {/* Sort */}
               <select
-                className="form-select rounded-pill border-0 bg-light d-none d-md-block ms-auto"
-                style={{ width: 'auto', minWidth: 160, fontSize: '0.9rem', height: 44, fontWeight: 500 }}
+                className="form-select rounded-pill d-none d-md-block ms-auto"
+                style={{ width: 'auto', minWidth: 160, fontSize: '0.9rem', height: 44, fontWeight: 500, background: 'var(--bg-elevated)', color: 'var(--text-main)', borderColor: 'var(--border-light)' }}
                 name="sort" value={filters.sort}
                 onChange={e => { const f = { ...filters, sort: e.target.value }; setFilters(f); fetchProperties(0, f) }}
               >
@@ -297,8 +390,8 @@ export default function SearchPage() {
               <button
                 type="button"
                 onClick={() => setMapView(v => !v)}
-                className="btn btn-outline-secondary border-0 bg-light rounded-pill d-lg-none ms-auto"
-                style={{ height: 44, fontSize: '0.9rem', fontWeight: 600, padding: '0 1rem' }}
+                className="btn btn-rh-outline rounded-pill d-lg-none ms-auto"
+                style={{ height: 44, fontSize: '0.9rem', fontWeight: 600, padding: '0 1rem', background: 'var(--bg-elevated)', color: 'var(--text-main)', borderColor: 'var(--border-light)' }}
               >
                 <i className={`bi bi-${mapView ? 'list-ul' : 'map-fill'} me-2`} />
                 {mapView ? 'List' : 'Map'}
@@ -308,7 +401,7 @@ export default function SearchPage() {
 
           {/* ── Expanded Filters Panel ── */}
           {showFilters && (
-            <div className="border-top mt-3 pt-3 pb-2 animate-fade-up" style={{ animationDuration: '0.2s' }}>
+            <div className="border-top mt-3 pt-3 pb-2 animate-fade-up" style={{ borderColor: 'var(--border-subtle)', animationDuration: '0.2s' }}>
               <div className="d-flex flex-wrap gap-4 align-items-end">
 
                 {/* Type quick-select pills */}
@@ -320,8 +413,14 @@ export default function SearchPage() {
                         key={t}
                         type="button"
                         onClick={() => { const f = { ...filters, type: t }; setFilters(f); fetchProperties(0, f) }}
-                        className={`btn btn-sm rounded-pill fw-bold ${filters.type === t ? 'btn-primary' : 'btn-light border-0 bg-light'}`}
-                        style={{ fontSize: '0.85rem', padding: '0.4rem 1rem' }}
+                        className={`btn btn-sm rounded-pill fw-bold ${filters.type === t ? 'btn-primary' : ''}`}
+                        style={{
+                          fontSize: '0.85rem',
+                          padding: '0.4rem 1.1rem',
+                          background: filters.type === t ? '' : 'var(--bg-elevated)',
+                          color: filters.type === t ? '#fff' : 'var(--text-sub)',
+                          border: filters.type === t ? '1px solid transparent' : '1px solid var(--border-light)'
+                        }}
                       >
                         {t === '' ? 'All' : t.charAt(0) + t.slice(1).toLowerCase()}
                       </button>
@@ -334,20 +433,31 @@ export default function SearchPage() {
                   <label className="text-muted fw-bold d-block mb-2" style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Price Range (Rs.)</label>
                   <div className="d-flex align-items-center gap-2">
                     <input
-                      type="number" className="form-control bg-light border-0" min="0" placeholder="Min"
+                      type="number" className="form-control" min="0" placeholder="Min"
                       name="minPrice" value={filters.minPrice} onChange={handleChange}
-                      style={{ width: 110, fontSize: '0.9rem', height: 40 }}
+                      style={{ width: 110, fontSize: '0.9rem', height: 40, background: 'var(--bg-elevated)', color: 'var(--text-main)', borderColor: 'var(--border-light)' }}
                     />
                     <span className="text-muted fw-bold">–</span>
                     <input
-                      type="number" className="form-control bg-light border-0" min="0" placeholder="Max"
+                      type="number" className="form-control" min="0" placeholder="Max"
                       name="maxPrice" value={filters.maxPrice} onChange={handleChange}
-                      style={{ width: 110, fontSize: '0.9rem', height: 40 }}
+                      style={{ width: 110, fontSize: '0.9rem', height: 40, background: 'var(--bg-elevated)', color: 'var(--text-main)', borderColor: 'var(--border-light)' }}
                     />
                   </div>
                 </div>
 
                 {/* Preset price ranges */}
+                <div>
+                  <label className="text-muted fw-bold d-block mb-2" style={{ fontSize: '0.75rem', textTransform: 'uppercase' }}>Gender preference</label>
+                  <select className="form-select" style={{ maxWidth: 200, height: 40, background: 'var(--bg-elevated)', color: 'var(--text-main)', borderColor: 'var(--border-light)' }}
+                    name="gender" value={filters.gender} onChange={handleChange}>
+                    <option value="">Any</option>
+                    <option value="ANY">Open to all</option>
+                    <option value="MALE">Male only</option>
+                    <option value="FEMALE">Female only</option>
+                  </select>
+                </div>
+
                 <div>
                   <label className="text-muted fw-bold d-block mb-2" style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Quick Price</label>
                   <div className="d-flex gap-2 flex-wrap">
@@ -360,8 +470,14 @@ export default function SearchPage() {
                       <button
                         key={r.label} type="button"
                         onClick={() => { const f = { ...filters, minPrice: r.min, maxPrice: r.max }; setFilters(f); fetchProperties(0, f) }}
-                        className={`btn btn-sm rounded-pill fw-bold ${filters.minPrice === r.min && filters.maxPrice === r.max ? 'btn-primary' : 'btn-light border-0 bg-light'}`}
-                        style={{ fontSize: '0.85rem', padding: '0.4rem 1rem' }}
+                        className={`btn btn-sm rounded-pill fw-bold ${filters.minPrice === r.min && filters.maxPrice === r.max ? 'btn-primary' : ''}`}
+                        style={{
+                          fontSize: '0.85rem',
+                          padding: '0.4rem 1.1rem',
+                          background: filters.minPrice === r.min && filters.maxPrice === r.max ? '' : 'var(--bg-elevated)',
+                          color: filters.minPrice === r.min && filters.maxPrice === r.max ? '#fff' : 'var(--text-sub)',
+                          border: filters.minPrice === r.min && filters.maxPrice === r.max ? '1px solid transparent' : '1px solid var(--border-light)'
+                        }}
                       >
                         {r.label}
                       </button>
@@ -369,7 +485,42 @@ export default function SearchPage() {
                   </div>
                 </div>
 
-                {/* Clear all */}
+                <div>
+                  <label className="text-muted fw-bold d-block mb-2" style={{ fontSize: '0.75rem', textTransform: 'uppercase' }}>Near college</label>
+                  <div className="d-flex gap-2 align-items-center flex-wrap">
+                    <select className="form-select" style={{ minWidth: 220, height: 40, background: 'var(--bg-elevated)', color: 'var(--text-main)', borderColor: 'var(--border-light)' }}
+                      name="collegeId" value={filters.collegeId} onChange={handleChange}>
+                      <option value="">Any college</option>
+                      {colleges.map(c => <option key={c.id} value={String(c.id)}>{c.name}</option>)}
+                    </select>
+                    <input type="number" className="form-control" style={{ width: 90, height: 40, background: 'var(--bg-elevated)', color: 'var(--text-main)', borderColor: 'var(--border-light)' }}
+                      name="maxDistanceKm" value={filters.maxDistanceKm} onChange={handleChange} min="1" max="50" title="Max km" />
+                    <span className="text-muted small">km radius</span>
+                  </div>
+                </div>
+
+                {amenityList.length > 0 && (
+                  <div className="w-100">
+                    <label className="text-muted fw-bold d-block mb-2" style={{ fontSize: '0.75rem', textTransform: 'uppercase' }}>Amenities</label>
+                    <div className="d-flex flex-wrap gap-2">
+                      {amenityList.map(a => (
+                        <button key={a.id} type="button" onClick={() => toggleAmenity(a.id)}
+                          className={`btn btn-sm rounded-pill fw-medium ${filters.amenityIds.includes(a.id) ? 'btn-primary' : ''}`}
+                          style={{
+                            background: filters.amenityIds.includes(a.id) ? '' : 'var(--bg-elevated)',
+                            color: filters.amenityIds.includes(a.id) ? '#fff' : 'var(--text-sub)',
+                            border: filters.amenityIds.includes(a.id) ? '1px solid transparent' : '1px solid var(--border-light)',
+                            padding: '0.35rem 0.95rem',
+                            fontSize: '0.8rem'
+                          }}
+                        >
+                          {a.name}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 {hasFilters && (
                   <button type="button" onClick={clearFilters}
                     className="btn btn-ghost-danger btn-sm rounded-pill ms-auto fw-bold"
@@ -396,20 +547,26 @@ export default function SearchPage() {
             {/* Active search chips (if filters are active but panel closed to still show them context) */}
             {!showFilters && hasFilters && (
               <div className="d-flex flex-wrap gap-2 mb-3">
-                 {filters.city && <span className="badge rounded-pill bg-white border text-secondary px-3 py-2"><i className="bi bi-geo-alt me-1"/>{filters.city}</span>}
-                 {filters.type && <span className="badge rounded-pill bg-white border text-secondary px-3 py-2">{filters.type}</span>}
-                 {(filters.minPrice || filters.maxPrice) && <span className="badge rounded-pill bg-white border text-secondary px-3 py-2">Rs.{filters.minPrice || '0'} – {filters.maxPrice || '∞'}</span>}
+                 {filters.city && <span className="badge rounded-pill px-3 py-2" style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-light)', color: 'var(--text-sub)', fontSize: '0.82rem', fontWeight: 600 }}><i className="bi bi-geo-alt me-1"/>{filters.city}</span>}
+                 {filters.type && <span className="badge rounded-pill px-3 py-2" style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-light)', color: 'var(--text-sub)', fontSize: '0.82rem', fontWeight: 600 }}>{filters.type}</span>}
+                 {filters.collegeId && (
+                   <span className="badge rounded-pill px-3 py-2" style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-light)', color: 'var(--text-sub)', fontSize: '0.82rem', fontWeight: 600 }}>
+                     <i className="bi bi-mortarboard me-1" />
+                     {colleges.find(c => String(c.id) === String(filters.collegeId))?.name || 'Near college'}
+                   </span>
+                 )}
+                 {(filters.minPrice || filters.maxPrice) && <span className="badge rounded-pill px-3 py-2" style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-light)', color: 'var(--text-sub)', fontSize: '0.82rem', fontWeight: 600 }}>Rs.{filters.minPrice || '0'} – {filters.maxPrice || '∞'}</span>}
               </div>
             )}
 
             {/* Result count + city heading */}
             <div className="d-flex justify-content-between align-items-center mb-4">
               <div>
-                <h4 className="fw-bolder text-dark mb-0" style={{ fontFamily: 'Outfit', fontSize: '1.8rem' }}>
+                <h4 style={{ fontFamily: 'Outfit', fontWeight: 800, color: 'var(--text-main)', fontSize: '1.8rem', margin: '0 0 0.25rem' }}>
                   {filters.city ? `Rentals in ${filters.city}` : 'Explore Rentals'}
                 </h4>
-                <p className="text-muted mb-0 mt-1 fw-medium">
-                  {loading ? 'Searching...' : error ? '' : `${totalElements || properties.length} propert${(totalElements || properties.length) !== 1 ? 'ies' : 'y'} mapped`}
+                <p style={{ color: 'var(--text-muted)', margin: 0, fontWeight: 500, fontSize: '0.92rem' }}>
+                  {loading ? 'Searching...' : error ? '' : `${totalElements || properties.length} propert${(totalElements || properties.length) !== 1 ? 'ies' : 'y'} found`}
                 </p>
               </div>
             </div>
@@ -444,10 +601,25 @@ export default function SearchPage() {
               <div className="text-center py-5 mt-4">
                 <div className="mx-auto mb-4 d-flex align-items-center justify-content-center rounded-circle"
                   style={{ width: 80, height: 80, background: 'var(--primary-light)', color: 'var(--primary)', fontSize: '2.5rem' }}>
-                  <i className="bi bi-search" />
+                  <i className={`bi ${filters.collegeId ? 'bi-mortarboard' : 'bi-search'}`} />
                 </div>
-                <h4 style={{ fontFamily: 'Outfit', fontWeight: 800, color: 'var(--secondary)' }}>No matches found</h4>
-                <p className="text-muted mb-4" style={{ fontSize: '1.1rem' }}>We couldn't find any properties matching your current filters.</p>
+                {filters.collegeId ? (
+                  <>
+                    <h4 style={{ fontFamily: 'Outfit', fontWeight: 800, color: 'var(--secondary)' }}>
+                      No rentals within {filters.maxDistanceKm || 25} km
+                    </h4>
+                    <p className="text-muted mb-4" style={{ fontSize: '1.05rem', maxWidth: 420, margin: '0 auto 1.5rem' }}>
+                      There are no listings near{' '}
+                      <strong>{colleges.find(c => String(c.id) === String(filters.collegeId))?.name || 'this college'}</strong>{' '}
+                      in the selected radius. Try increasing the distance or choosing another area.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <h4 style={{ fontFamily: 'Outfit', fontWeight: 800, color: 'var(--secondary)' }}>No matches found</h4>
+                    <p className="text-muted mb-4" style={{ fontSize: '1.1rem' }}>We couldn't find any properties matching your current filters.</p>
+                  </>
+                )}
                 <button className="btn-rh btn-rh-outline rounded-pill px-4" onClick={clearFilters}>
                   Clear all filters
                 </button>
@@ -479,7 +651,7 @@ export default function SearchPage() {
                             <i className="bi bi-chevron-left" />
                           </button>
                         </li>
-                        {[...Array(Math.min(totalPages, 7))].map((_, i) => (
+                        {paginationPages(page, totalPages).map(i => (
                           <li key={i} className={`page-item ${page === i ? 'active' : ''}`}>
                             <button
                               className={`page-link rounded-circle border d-flex align-items-center justify-content-center ${page === i ? 'bg-primary text-white border-primary' : 'text-dark hover-bg-light'}`}
@@ -516,14 +688,13 @@ export default function SearchPage() {
             style={{ height: '100%', width: '100%' }}
             zoomControl={false}
           >
-            {/* Sleek CARTO Voyager Basemap instead of standard light for more premium feel */}
             <TileLayer
-              url="https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png"
+              url="https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png"
               attribution='&copy; <a href="https://carto.com/">CARTO</a>'
             />
 
             {/* Fly to city when filter changes */}
-            <MapController city={filters.city} />
+            <MapController city={filters.city} colleges={colleges} collegeId={filters.collegeId} />
 
             {/* Render Memoized Markers */}
             {mapped.map(p => (
@@ -536,12 +707,52 @@ export default function SearchPage() {
                 onNavigate={navigate}
               />
             ))}
+
+            {/* Render College Markers */}
+            {colleges.filter(c => c.latitude && c.longitude).map(c => (
+              <Marker
+                key={`college-${c.id}`}
+                position={[c.latitude, c.longitude]}
+                icon={makeCollegeIcon(c.name, String(filters.collegeId) === String(c.id))}
+              >
+                <Popup>
+                  <div
+                    style={{ padding: '8px 12px', textAlign: 'center', minWidth: 180 }}
+                    onMouseDown={e => L.DomEvent.stopPropagation(e)}
+                    onClick={e => L.DomEvent.stopPropagation(e)}
+                    onDoubleClick={e => L.DomEvent.stopPropagation(e)}
+                  >
+                    <div style={{ fontWeight: 800, fontFamily: 'Outfit', color: 'var(--primary)', fontSize: '0.95rem', marginBottom: '4px' }}>
+                      <i className="bi bi-mortarboard-fill me-1" />
+                      {c.name}
+                    </div>
+                    <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: '8px' }}>{c.city}</div>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-primary w-100 rounded-pill px-3 fw-bold"
+                      style={{ fontSize: '0.78rem' }}
+                      onMouseDown={e => {
+                        L.DomEvent.stopPropagation(e)
+                        e.preventDefault()
+                      }}
+                      onClick={e => {
+                        L.DomEvent.stopPropagation(e)
+                        e.preventDefault()
+                        applyCollegeFilter(c.id)
+                      }}
+                    >
+                      Find Rentals Nearby
+                    </button>
+                  </div>
+                </Popup>
+              </Marker>
+            ))}
           </MapContainer>
 
           {/* ── Map overlay: count badge ── */}
           <div className="position-absolute" style={{ top: 20, left: 20, zIndex: 1000 }}>
             <div className="px-3 py-2 rounded-lg shadow-sm fw-bold d-flex align-items-center gap-2"
-              style={{ background: 'rgba(255,255,255,0.95)', backdropFilter: 'blur(8px)', fontSize: '0.85rem', color: 'var(--secondary)', border: '1px solid var(--border-light)' }}>
+              style={{ background: 'var(--bg-surface)', backdropFilter: 'blur(8px)', fontSize: '0.85rem', color: 'var(--text-main)', border: '1px solid var(--border-light)' }}>
               <span className="position-relative d-flex h-3 w-3">
                 <span className="animate-ping position-absolute h-100 w-100 rounded-circle bg-primary opacity-75"></span>
                 <span className="position-relative rounded-circle h-3 w-3 bg-primary"></span>
@@ -554,9 +765,9 @@ export default function SearchPage() {
           {!loading && properties.length > 0 && mapped.length === 0 && (
             <div className="position-absolute top-50 start-50 translate-middle" style={{ zIndex: 1000 }}>
               <div className="px-4 py-3 rounded-xl shadow-lg text-center"
-                style={{ background: 'rgba(255,255,255,0.98)', backdropFilter: 'blur(10px)', border: '1px solid var(--border-light)', minWidth: 260 }}>
+                style={{ background: 'var(--bg-surface)', backdropFilter: 'blur(10px)', border: '1px solid var(--border-light)', minWidth: 260 }}>
                 <i className="bi bi-geo-alt text-muted d-block mb-2" style={{ fontSize: '2rem' }} />
-                <div className="fw-bolder text-dark" style={{ fontFamily: 'Outfit', fontSize: '1.2rem' }}>No Coordinates Found</div>
+                <div className="fw-bolder text-main" style={{ fontFamily: 'Outfit', fontSize: '1.2rem' }}>No Coordinates Found</div>
                 <div className="text-muted small mt-1">These properties are missing map data</div>
               </div>
             </div>

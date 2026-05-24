@@ -1,20 +1,21 @@
 import React, { useState, useRef } from 'react'
-import { useAuth } from '@/modules/auth/context/AuthContext'
-import { toast } from 'react-toastify'
+import { notifySuccess, notifyError, notifyInfo } from '@/shared/utils/toast'
 import { useNavigate } from 'react-router-dom'
+import { useAuth } from '@/modules/auth/context/AuthContext'
 import api, { getFullImageUrl } from '@/api/axios'
+import LandlordVerificationSection from '@/modules/profile/components/LandlordVerificationSection'
+import StudentProfileSection from '@/modules/profile/components/StudentProfileSection'
 
 // ── Helpers ──────────────────────────────────────────────────────
 function InfoRow({ icon, label, value }) {
   return (
-    <div className="d-flex align-items-center gap-3 p-3 rounded-4" style={{ background: '#f8fafc' }}>
-      <div className="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0"
-        style={{ width: 44, height: 44, background: 'var(--primary-light)', color: 'var(--primary)' }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', padding: '0.85rem 1rem', borderRadius: 'var(--r-lg)', background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
+      <div style={{ width: 40, height: 40, borderRadius: 'var(--r-md)', background: 'var(--primary-light)', color: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
         <i className={`bi ${icon}`} />
       </div>
       <div>
-        <div style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-muted)' }}>{label}</div>
-        <div className="fw-bold" style={{ color: 'var(--secondary)' }}>{value || <span className="text-muted fw-normal">Not provided</span>}</div>
+        <div style={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-muted)' }}>{label}</div>
+        <div style={{ fontWeight: 600, color: 'var(--text-main)', marginTop: '0.1rem' }}>{value || <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>Not provided</span>}</div>
       </div>
     </div>
   )
@@ -22,12 +23,12 @@ function InfoRow({ icon, label, value }) {
 
 function SectionCard({ title, icon, children }) {
   return (
-    <div className="panel p-0 border-0 shadow-sm mb-4 overflow-hidden">
-      <div className="px-4 py-3 border-bottom d-flex align-items-center gap-3" style={{ borderColor: 'var(--border-light)', background: 'var(--bg-surface)' }}>
-        <i className={`bi ${icon} text-primary`} style={{ fontSize: '1.1rem' }} />
-        <h5 className="mb-0 fw-bold" style={{ fontFamily: 'Outfit', color: 'var(--secondary)' }}>{title}</h5>
+    <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--r-xl)', marginBottom: '1.25rem', overflow: 'hidden' }}>
+      <div style={{ padding: '1rem 1.5rem', borderBottom: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+        <i className={`bi ${icon}`} style={{ color: 'var(--primary)', fontSize: '1.1rem' }} />
+        <h5 style={{ fontFamily: 'Outfit', fontWeight: 700, color: 'var(--text-main)', margin: 0 }}>{title}</h5>
       </div>
-      <div className="p-4" style={{ background: 'var(--bg-surface)' }}>
+      <div style={{ padding: '1.5rem' }}>
         {children}
       </div>
     </div>
@@ -91,30 +92,30 @@ export default function ProfilePage() {
   // ── Save profile ─────────────────────────────────────────────
   const handleSaveProfile = async (e) => {
     e.preventDefault()
-    if (!profileForm.fullName.trim()) return toast.error('Name cannot be empty')
+    if (!profileForm.fullName.trim()) return notifyError('Name cannot be empty')
     setSavingProfile(true)
     try {
       const res = await api.put('/profile', profileForm)
       if (typeof updateUser === 'function') updateUser(res.data.data)
-      toast.success('Profile updated!')
+      notifySuccess('Profile updated!')
       setEditMode(false)
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to update profile')
+      notifyError(err.response?.data?.message || 'Failed to update profile')
     } finally { setSavingProfile(false) }
   }
 
   // ── Change password ───────────────────────────────────────────
   const handleChangePassword = async (e) => {
     e.preventDefault()
-    if (pwForm.newPassword !== pwForm.confirmPassword) return toast.error('Passwords do not match')
-    if (pwForm.newPassword.length < 6) return toast.error('Password must be at least 6 characters')
+    if (pwForm.newPassword !== pwForm.confirmPassword) return notifyError('Passwords do not match')
+    if (pwForm.newPassword.length < 6) return notifyError('Password must be at least 6 characters')
     setSavingPw(true)
     try {
       await api.put('/profile/password', { currentPassword: pwForm.currentPassword, newPassword: pwForm.newPassword })
-      toast.success('Password changed!')
+      notifySuccess('Password changed!')
       setPwForm({ currentPassword: '', newPassword: '', confirmPassword: '' })
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to change password')
+      notifyError(err.response?.data?.message || 'Failed to change password')
     } finally { setSavingPw(false) }
   }
 
@@ -128,9 +129,9 @@ export default function ProfilePage() {
       fd.append('file', file)
       const res = await api.post('/profile/picture', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
       updateUser({ profileImage: res.data.data.profileImage })
-      toast.success('Profile picture updated!')
+      notifySuccess('Profile picture updated!')
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Upload failed')
+      notifyError(err.response?.data?.message || 'Upload failed')
     } finally { setUploadingPic(false) }
   }
 
@@ -144,14 +145,15 @@ export default function ProfilePage() {
       fd.append('file', file)
       const res = await api.post('/profile/banner', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
       updateUser({ bannerImage: res.data.data.bannerImage })
-      toast.success('Banner updated!')
+      notifySuccess('Banner updated!')
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Upload failed')
+      notifyError(err.response?.data?.message || 'Upload failed')
     } finally { setUploadingBanner(false) }
   }
 
   const roleColor = user.role === 'LANDLORD' ? '#059669' : '#4f46e5'
-  const roleLabel = user.role === 'LANDLORD' ? 'Landlord Account' : 'Student Account'
+  const roleLabel = user.role === 'ADMIN' ? 'Admin Account'
+    : user.role === 'LANDLORD' ? 'Landlord Account' : 'Student Account'
 
   return (
     <div className="container py-5 animate-fade-up" style={{ maxWidth: 780 }}>
@@ -337,14 +339,15 @@ export default function ProfilePage() {
         </form>
       </SectionCard>
 
+      {user?.role === 'STUDENT' && <StudentProfileSection />}
+      {user?.role === 'LANDLORD' && <LandlordVerificationSection />}
+
       {/* ── Danger Zone ───────────────────────────────────────── */}
-      <div className="panel p-4 border-0 shadow-sm" style={{ background: '#fff5f5', borderLeft: '4px solid #dc2626' }}>
-        <h5 className="fw-bolder text-danger mb-1" style={{ fontFamily: 'Outfit' }}>Danger Zone</h5>
-        <p className="text-danger mb-3" style={{ opacity: 0.75, fontSize: '0.9rem' }}>Actions here are irreversible. Proceed with caution.</p>
+      <div style={{ background: 'var(--danger-light)', border: '1px solid rgba(239,68,68,0.2)', borderLeft: '3px solid var(--danger)', borderRadius: 'var(--r-xl)', padding: '1.5rem 1.75rem' }}>
         <div className="d-flex justify-content-between align-items-center">
           <div>
-            <div className="fw-bold text-danger mb-1">Sign Out</div>
-            <small className="text-danger" style={{ opacity: 0.7 }}>Log out of your RentHub account on this device</small>
+            <div style={{ fontWeight: 700, color: 'var(--danger)', marginBottom: '0.25rem' }}>Sign Out</div>
+            <small style={{ color: 'var(--danger)', opacity: 0.7 }}>Log out of your RentHub account on this device</small>
           </div>
           <button className="btn btn-danger px-4 py-2 fw-bold rounded-pill"
             onClick={() => { if (window.confirm('Are you sure you want to log out?')) handleLogout() }}>

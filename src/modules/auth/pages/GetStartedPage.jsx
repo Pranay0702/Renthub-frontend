@@ -1,56 +1,126 @@
 import React from 'react'
-import { Link } from 'react-router-dom'
-import { useAuth } from '@/modules/auth/context/AuthContext'
+import { Link, useNavigate } from 'react-router-dom'
+import { motion } from 'framer-motion'
+import Footer from '../../../shared/components/Footer'
+
+const FEATURES = [
+  {
+    icon: 'bi-map-fill',
+    iconColor: 'var(--primary)',
+    iconBg: 'var(--primary-light)',
+    title: 'Smart Map Search',
+    desc: 'Browse verified listings on an interactive map with real-time price markers, distance from colleges, and advanced filters.',
+  },
+  {
+    icon: 'bi-shield-fill-check',
+    iconColor: 'var(--success)',
+    iconBg: 'var(--success-light)',
+    title: 'Secure & Verified',
+    desc: 'Every landlord is verified. Every listing is reviewed. No scams — just safe, trusted rentals with digital lease agreements.',
+  },
+  {
+    icon: 'bi-chat-dots-fill',
+    iconColor: 'var(--accent)',
+    iconBg: 'var(--accent-light)',
+    title: 'Direct Messaging',
+    desc: 'Chat directly with landlords, ask questions, negotiate terms, and coordinate move-in — all within RentHub.',
+  },
+  {
+    icon: 'bi-badge-vr-fill',
+    iconColor: 'var(--amber)',
+    iconBg: 'var(--amber-light)',
+    title: '360° Virtual Tours',
+    desc: 'Explore rooms virtually before visiting. Drag to look around any room and save hours of unnecessary travel.',
+  },
+  {
+    icon: 'bi-people-fill',
+    iconColor: 'var(--primary)',
+    iconBg: 'var(--primary-light)',
+    title: 'Roommate Finder',
+    desc: 'Match with compatible students to split rent. Filter by city, budget, gender preference, and lifestyle.',
+  },
+  {
+    icon: 'bi-credit-card-fill',
+    iconColor: 'var(--success)',
+    iconBg: 'var(--success-light)',
+    title: 'Secure Payments',
+    desc: 'Pay rent safely via Khalti or eSewa. Digital receipts, payment history, and zero cash handling required.',
+  },
+]
 
 export default function GetStartedPage() {
-  const { user } = useAuth()
-  
+  const navigate = useNavigate()
+
   return (
     <div className="gs-container">
-      <div className="gs-hero animate-fade-up">
-        <h1>Welcome to <span>RentHub</span></h1>
-        <p>Your premium platform for discovering, managing, and securing the perfect rental property in Nepal. Experience real estate like never before.</p>
-        {!user && (
-          <div className="mt-4" style={{ display: 'flex', gap: '1rem', justifyContent: 'center' }}>
-            <Link to="/register" className="btn-rh btn-rh-primary" style={{ padding: '1rem 2.5rem', fontSize: '1.1rem' }}>Join Now</Link>
-            <Link to="/login" className="btn-rh btn-rh-ghost" style={{ padding: '1rem 2.5rem', fontSize: '1.1rem', background: 'white' }}>Sign In</Link>
+      {/* Hero */}
+      <div className="gs-hero">
+        <motion.div
+          initial={{ opacity: 0, y: 30 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
+        >
+          <span className="section-label" id="gs-eyebrow">Nepal's #1 Student Housing Platform</span>
+          <h1 id="gs-title">
+            Find Your Perfect<br />
+            <span className="gradient-text">Home in Nepal</span>
+          </h1>
+          <p style={{ color: 'var(--text-muted)', fontSize: '1.1rem', marginBottom: '2.5rem' }} id="gs-subtitle">
+            Verified rooms, apartments, flats and hostels with virtual tours, instant booking and secure payments.
+          </p>
+          <div className="d-flex flex-wrap gap-3 justify-content-center">
+            <button id="gs-student-cta" onClick={() => navigate('/register')} className="btn-rh btn-rh-primary" style={{ padding: '0.9rem 2.5rem', fontSize: '1.05rem' }}>
+              <i className="bi bi-search me-2" />Find a Place
+            </button>
+            <button id="gs-landlord-cta" onClick={() => navigate('/register')} className="btn-rh btn-rh-outline" style={{ padding: '0.9rem 2.5rem', fontSize: '1.05rem' }}>
+              <i className="bi bi-house-add-fill me-2" />List Your Property
+            </button>
           </div>
-        )}
+        </motion.div>
       </div>
 
+      {/* Features grid */}
       <div className="gs-feature-grid">
-        <div className="gs-feature-card animate-fade-up delay-100">
-          <div className="gs-feature-icon">
-            <i className="bi bi-search"></i>
+        {FEATURES.map((f, i) => (
+          <motion.div
+            key={f.title}
+            className="gs-feature-card"
+            initial={{ opacity: 0, y: 30 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: i * 0.08, duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+            id={`gs-feature-${i}`}
+          >
+            <div className="gs-feature-icon" style={{ background: f.iconBg, color: f.iconColor }}>
+              <i className={`bi ${f.icon}`} />
+            </div>
+            <h3 style={{ fontFamily: 'Outfit', fontWeight: 700, fontSize: '1.25rem', marginBottom: '0.75rem', color: 'var(--text-main)' }}>{f.title}</h3>
+            <p style={{ color: 'var(--text-muted)', lineHeight: 1.7, fontSize: '0.92rem', margin: 0 }}>{f.desc}</p>
+          </motion.div>
+        ))}
+      </div>
+
+      {/* CTA section */}
+      <div style={{ maxWidth: 900, margin: '2rem auto 6rem', padding: '3.5rem 2rem', background: 'linear-gradient(135deg, var(--primary-dark), #0d1b3e)', borderRadius: 'var(--r-2xl)', textAlign: 'center', position: 'relative', overflow: 'hidden', border: '1px solid rgba(99,102,241,0.3)' }} id="gs-cta">
+        <div style={{ position: 'absolute', width: 400, height: 400, borderRadius: '50%', background: 'radial-gradient(circle, rgba(6,182,212,0.15) 0%, transparent 70%)', top: '-40%', right: '-10%', filter: 'blur(50px)', pointerEvents: 'none' }} />
+        <div style={{ position: 'relative', zIndex: 1 }}>
+          <h2 style={{ fontFamily: 'Outfit', fontWeight: 800, fontSize: 'clamp(1.75rem, 4vw, 2.5rem)', color: 'white', marginBottom: '1rem' }}>
+            Ready to find your new home?
+          </h2>
+          <p style={{ color: 'rgba(255,255,255,0.65)', fontSize: '1rem', marginBottom: '2rem', maxWidth: 480, margin: '0 auto 2rem' }}>
+            Join over 1,200 students who found their perfect place through RentHub. It's free to join.
+          </p>
+          <div className="d-flex flex-wrap gap-3 justify-content-center">
+            <button id="gs-join-btn" onClick={() => navigate('/register')} className="btn-rh btn-rh-accent" style={{ padding: '0.9rem 2.5rem', fontSize: '1.05rem' }}>
+              Get Started Free <i className="bi bi-arrow-right ms-2" />
+            </button>
+            <button id="gs-login-btn" onClick={() => navigate('/login')} className="btn-rh" style={{ padding: '0.9rem 2.5rem', fontSize: '1.05rem', background: 'rgba(255,255,255,0.1)', color: 'white', border: '1px solid rgba(255,255,255,0.2)' }}>
+              Sign In
+            </button>
           </div>
-          <h3>Smart Search</h3>
-          <p>Find properties that perfectly match your preferences with our advanced filtering system and intuitive interface.</p>
-        </div>
-        
-        <div className="gs-feature-card animate-fade-up delay-200">
-          <div className="gs-feature-icon">
-            <i className="bi bi-shield-check"></i>
-          </div>
-          <h3>Secure Bookings</h3>
-          <p>Book your next home with confidence. We verify landlords and provide a seamless, secure transaction process.</p>
-        </div>
-        
-        <div className="gs-feature-card animate-fade-up delay-300">
-          <div className="gs-feature-icon">
-            <i className="bi bi-chat-dots"></i>
-          </div>
-          <h3>Direct Messaging</h3>
-          <p>Communicate effortlessly with landlords or potential tenants through our real-time, built-in chat system.</p>
         </div>
       </div>
 
-      <div className="gs-cta animate-fade-up delay-300">
-        <h2 style={{ fontFamily: 'Outfit', fontWeight: '800', fontSize: '2.5rem', marginBottom: '1rem', color: 'var(--secondary)'}}>Ready to unlock your next chapter?</h2>
-        <p style={{ color: 'var(--text-muted)', marginBottom: '2rem', fontSize: '1.2rem' }}>Join thousands of satisfied users who found their perfect space on RentHub.</p>
-        <Link to="/" className="btn-rh btn-rh-primary" style={{ padding: '1rem 3rem', fontSize: '1.2rem' }}>
-          Explore Properties <i className="bi bi-arrow-right"></i>
-        </Link>
-      </div>
+      <Footer />
     </div>
   )
 }

@@ -1,75 +1,82 @@
 import React from 'react'
 import { Link } from 'react-router-dom'
 import { getFullImageUrl } from '@/api/axios'
+import { getListingStatusLabel, getListingStatusStyle } from '@/shared/utils/listingStatus'
 
 export default function PropertyCard({ property }) {
-  // After backend fix: JSON has 'isPrimary'. Fallback to 'primary' for safety.
-  const primaryImage = property.images?.find(i => i.isPrimary || i.primary) || property.images?.[0]
-  const has360 = property.images?.some(i => i.is360 || i['360'])
+  const primaryImage   = property.images?.find(i => i.isPrimary || i.primary || i.cover) || property.images?.[0]
+  const has360         = property.tours360?.length > 0 || property.images?.some(i => i.is360)
+  const isVerified     = property.landlordVerified === true
+  const ss = getListingStatusStyle(property.status)
 
   return (
     <Link to={`/properties/${property.id}`} className="property-card" style={{ textDecoration: 'none' }}>
       <div className="property-card-img-wrapper">
         <img
           src={getFullImageUrl(primaryImage?.imageUrl)}
-
-          // src={primaryImage?.imageUrl || 'https://placehold.co/400x250?text=No+Image'}
           alt={property.title}
           className="property-card-img"
-          onError={e => { e.target.src = 'https://placehold.co/400x250?text=No+Image' }}
+          onError={e => { e.target.src = 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?w=600&q=60' }}
+          loading="lazy"
         />
-        <span className="badge-type">{property.type}</span>
+        <span className="badge-type">{(property.propertyType || property.type)?.toLowerCase().replace(/\b\w/g, c => c.toUpperCase())}</span>
         {has360 && (
-          <span className="badge bg-dark text-white position-absolute shadow-sm d-flex align-items-center" style={{ top: '1rem', right: '1rem', zIndex: 10, padding: '0.4rem 0.8rem', borderRadius: 'var(--radius-pill)', fontSize: '0.75rem', gap: '4px' }}>
-            <i className="bi bi-badge-vr" /> 360°
+          <span className="badge-360">
+            <i className="bi bi-badge-vr" />360°
+          </span>
+        )}
+        {isVerified && (
+          <span style={{ position: 'absolute', bottom: '0.9rem', left: '0.9rem', zIndex: 10 }}>
+            <span className="badge-verified" style={{ background: 'rgba(16,185,129,0.9)', backdropFilter: 'blur(4px)' }}>
+              <i className="bi bi-shield-fill-check" />Verified
+            </span>
           </span>
         )}
       </div>
 
       <div className="property-card-body">
-        <div className="d-flex justify-content-between align-items-start mb-2">
-          <div className="property-card-title text-truncate" title={property.title}>{property.title}</div>
+        <div className="property-card-title" title={property.title}>{property.title}</div>
+
+        <div className="d-flex align-items-center gap-2 mb-3" style={{ color: 'var(--text-muted)', fontSize: '0.82rem' }}>
+          <i className="bi bi-geo-alt-fill" style={{ color: 'var(--primary)', flexShrink: 0 }} />
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {property.address || property.area}, {property.city}
+          </span>
         </div>
 
-        <div className="d-flex align-items-center gap-2 text-muted mb-3" style={{ fontSize: '0.85rem' }}>
-          <i className="bi bi-geo-alt-fill opacity-75" style={{ color: 'var(--primary)' }} />
-          <span className="text-truncate">{property.address}, {property.city}</span>
-        </div>
-
-        <div className="d-flex justify-content-between mb-4 pb-3 border-bottom" style={{ borderColor: 'var(--border-light)' }}>
+        <div className="d-flex gap-3 mb-4 pb-3" style={{ borderBottom: '1px solid var(--border-subtle)', flexWrap: 'wrap' }}>
           {property.bedrooms != null && (
-            <span className="text-muted d-flex align-items-center gap-2" style={{ fontSize: '0.85rem' }}>
-              <i className="bi bi-door-open fs-6" style={{ color: 'var(--accent)' }} /> <span className="fw-bold text-dark">{property.bedrooms}</span> Bed
+            <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+              <i className="bi bi-door-open" style={{ color: 'var(--accent)' }} />
+              <strong style={{ color: 'var(--text-main)' }}>{property.bedrooms}</strong> Bed
             </span>
           )}
-          {property.bathrooms != null && (
-            <span className="text-muted d-flex align-items-center gap-2" style={{ fontSize: '0.85rem' }}>
-              <i className="bi bi-droplet fs-6" style={{ color: 'var(--accent)' }} /> <span className="fw-bold text-dark">{property.bathrooms}</span> Bath
+          {(property.bathrooms ?? property.bathroomCount) != null && (
+            <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+              <i className="bi bi-droplet" style={{ color: 'var(--accent)' }} />
+              <strong style={{ color: 'var(--text-main)' }}>{property.bathrooms ?? property.bathroomCount}</strong> Bath
             </span>
           )}
           {property.areaSqFt != null && (
-            <span className="text-muted d-flex align-items-center gap-2" style={{ fontSize: '0.85rem' }}>
-              <i className="bi bi-aspect-ratio fs-6" style={{ color: 'var(--accent)' }} /> <span className="fw-bold text-dark">{property.areaSqFt}</span> sqft
+            <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+              <i className="bi bi-aspect-ratio" style={{ color: 'var(--accent)' }} />
+              <strong style={{ color: 'var(--text-main)' }}>{property.areaSqFt}</strong> sqft
             </span>
           )}
         </div>
 
-        <div className="mt-auto d-flex justify-content-between align-items-center">
+        <div className="d-flex justify-content-between align-items-center mt-auto">
           <div>
-            <span className="text-muted d-block" style={{ fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '0.5px', fontWeight: 700, marginBottom: '2px' }}>Monthly Rent</span>
-            <span className="property-card-price">Rs. {Number(property.pricePerMonth).toLocaleString()}</span>
+            <div style={{ fontSize: '0.65rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.8px', fontWeight: 700, marginBottom: '2px' }}>
+              {property.totalRoomCount > 0 ? `${property.availableRoomCount || 0} of ${property.totalRoomCount} rooms` : 'Monthly rent'}
+            </div>
+            <div className="property-card-price">
+              Rs. {Number(property.pricePerMonth).toLocaleString()}
+            </div>
           </div>
-          <div
-            className={`badge rounded-pill px-3 py-2 fw-bold text-uppercase`}
-            style={{
-              fontSize: '0.7rem',
-              letterSpacing: '0.5px',
-              background: property.status === 'AVAILABLE' ? '#dcfce7' : property.status === 'RENTED' ? '#fef3c7' : '#f1f5f9',
-              color: property.status === 'AVAILABLE' ? '#166534' : property.status === 'RENTED' ? '#92400e' : '#475569'
-            }}
-          >
-            {property.status}
-          </div>
+          <span style={{ fontSize: '0.72rem', fontWeight: 700, padding: '0.3rem 0.8rem', borderRadius: 'var(--r-pill)', background: ss.bg, color: ss.color, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+            {getListingStatusLabel(property.status)}
+          </span>
         </div>
       </div>
     </Link>

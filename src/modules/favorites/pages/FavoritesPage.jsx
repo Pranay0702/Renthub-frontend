@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import api from '@/api/axios'
-import { toast } from 'react-toastify'
+import { notifySuccess, notifyError, notifyInfo } from '@/shared/utils/toast'
+import { mapFavorite } from '@/shared/utils/favorites'
 
 export default function FavoritesPage() {
   const [favorites, setFavorites] = useState([])
@@ -9,8 +10,8 @@ export default function FavoritesPage() {
 
   useEffect(() => {
     api.get('/favorites')
-      .then(res => setFavorites(res.data.data))
-      .catch(() => toast.error('Could not load saved properties'))
+      .then(res => setFavorites((res.data.data || []).map(mapFavorite).filter(Boolean)))
+      .catch(() => notifyError('Could not load saved properties'))
       .finally(() => setLoading(false))
   }, [])
 
@@ -18,11 +19,11 @@ export default function FavoritesPage() {
     if (!window.confirm("Are you sure you want to remove this property from your favorites?")) return;
     
     try {
-      await api.post(`/favorites/toggle/${propertyId}`)
+      await api.post(`/favorites/${propertyId}`)
       setFavorites(f => f.filter(fav => fav.propertyId !== propertyId))
-      toast.success('Removed from favorites')
+      notifySuccess('Removed from favorites')
     } catch (err) {
-      toast.error('Failed to remove from favorites')
+      notifyError('Failed to remove from favorites')
     }
   }
 

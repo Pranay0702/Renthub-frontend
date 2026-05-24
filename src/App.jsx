@@ -27,16 +27,33 @@ import ResetPasswordPage from './modules/auth/pages/ResetPasswordPage'
 import NotFoundPage from './shared/pages/NotFoundPage'
 import AnimatedPage from './shared/components/AnimatedPage'
 import UserProfilePage from './modules/profile/pages/UserProfilePage'
+import AdminDashboard from './modules/admin/pages/AdminDashboard'
+import PaymentsPage from './modules/payments/pages/PaymentsPage'
+import RoommatePage from './modules/roommate/pages/RoommatePage'
+import LeaseAgreementPage from './modules/lease/pages/LeaseAgreementPage'
 
 const PrivateRoute = ({ children, role }) => {
   const { user, loading } = useAuth()
   if (loading) return (
     <div className="spinner-overlay">
-      <div className="spinner-border" style={{ color: 'var(--primary)' }} />
+      <div className="spinner-rh" />
     </div>
   )
   if (!user) return <Navigate to="/login" />
   if (role && user.role !== role) return <Navigate to="/" />
+  return children
+}
+
+/** Home & Browse are for guests and students only; landlords/admins go to their dashboards */
+const StudentOnlyRoute = ({ children }) => {
+  const { user, loading } = useAuth()
+  if (loading) return (
+    <div className="spinner-overlay">
+      <div className="spinner-rh" />
+    </div>
+  )
+  if (user?.role === 'LANDLORD') return <Navigate to="/landlord/dashboard" replace />
+  if (user?.role === 'ADMIN') return <Navigate to="/admin/dashboard" replace />
   return children
 }
 
@@ -49,8 +66,8 @@ function AppRoutes() {
       <AnimatePresence mode="wait">
         <Routes location={location} key={location.pathname}>
 
-          <Route path="/" element={<AnimatedPage><HomePage /></AnimatedPage>} />
-          <Route path="/search" element={<AnimatedPage><SearchPage /></AnimatedPage>} />
+          <Route path="/" element={<StudentOnlyRoute><AnimatedPage><HomePage /></AnimatedPage></StudentOnlyRoute>} />
+          <Route path="/search" element={<StudentOnlyRoute><AnimatedPage><SearchPage /></AnimatedPage></StudentOnlyRoute>} />
           <Route path="/properties/:id" element={<AnimatedPage><PropertyDetailPage /></AnimatedPage>} />
 
           <Route path="/login" element={<AnimatedPage><LoginPage /></AnimatedPage>} />
@@ -61,6 +78,8 @@ function AppRoutes() {
           <Route path="/student/dashboard" element={<PrivateRoute role="STUDENT"><AnimatedPage><StudentDashboard /></AnimatedPage></PrivateRoute>} />
           <Route path="/student/bookings" element={<PrivateRoute role="STUDENT"><AnimatedPage><BookingsPage /></AnimatedPage></PrivateRoute>} />
           <Route path="/student/favorites" element={<PrivateRoute role="STUDENT"><AnimatedPage><FavoritesPage /></AnimatedPage></PrivateRoute>} />
+          <Route path="/student/payments" element={<PrivateRoute role="STUDENT"><AnimatedPage><PaymentsPage /></AnimatedPage></PrivateRoute>} />
+          <Route path="/student/roommates" element={<PrivateRoute role="STUDENT"><AnimatedPage><RoommatePage /></AnimatedPage></PrivateRoute>} />
 
           {/* Landlord Routes */}
           <Route path="/landlord/dashboard" element={<PrivateRoute role="LANDLORD"><AnimatedPage><LandlordDashboard /></AnimatedPage></PrivateRoute>} />
@@ -68,10 +87,14 @@ function AppRoutes() {
           <Route path="/landlord/properties/:id/edit" element={<PrivateRoute role="LANDLORD"><AnimatedPage><EditPropertyPage /></AnimatedPage></PrivateRoute>} />
           <Route path="/landlord/bookings" element={<PrivateRoute role="LANDLORD"><AnimatedPage><BookingsPage landlord /></AnimatedPage></PrivateRoute>} />
 
+          {/* Admin Routes */}
+          <Route path="/admin/dashboard" element={<PrivateRoute role="ADMIN"><AnimatedPage><AdminDashboard /></AnimatedPage></PrivateRoute>} />
+
           {/* Shared Authenticated Routes */}
           <Route path="/messages" element={<PrivateRoute><AnimatedPage><MessagesPage /></AnimatedPage></PrivateRoute>} />
           <Route path="/profile" element={<PrivateRoute><AnimatedPage><ProfilePage /></AnimatedPage></PrivateRoute>} />
           <Route path="/notifications" element={<PrivateRoute><AnimatedPage><NotificationsPage /></AnimatedPage></PrivateRoute>} />
+          <Route path="/leases/booking/:bookingId" element={<PrivateRoute><AnimatedPage><LeaseAgreementPage /></AnimatedPage></PrivateRoute>} />
           <Route path="/users/:userId/profile" element={<PrivateRoute><AnimatedPage><UserProfilePage /></AnimatedPage></PrivateRoute>} />
 
           {/* Public Fallbacks */}
@@ -81,7 +104,24 @@ function AppRoutes() {
 
         </Routes>
       </AnimatePresence>
-      <ToastContainer position="bottom-right" autoClose={3000} theme="colored" />
+      <ToastContainer
+        position="bottom-right"
+        autoClose={3000}
+        hideProgressBar={false}
+        newestOnTop
+        closeOnClick
+        closeButton={true}
+        pauseOnFocusLoss={false}
+        pauseOnHover={false}
+        draggable={false}
+        limit={3}
+        theme="colored"
+        className="renthub-toast-container"
+        toastClassName="renthub-toast"
+        bodyClassName="renthub-toast-body"
+        progressClassName="renthub-toast-progress"
+        style={{ zIndex: 99999 }}
+      />
     </>
   )
 }

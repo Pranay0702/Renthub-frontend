@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import api from '@/api/axios'
-import { toast } from 'react-toastify'
+import { notifySuccess, notifyError, notifyInfo } from '@/shared/utils/toast'
 import { useAuth } from '@/modules/auth/context/AuthContext'
 
 export default function NotificationsPage() {
@@ -13,7 +13,7 @@ export default function NotificationsPage() {
   const fetchNotifs = () => {
     api.get('/notifications')
       .then(res => setNotifications(res.data.data || []))
-      .catch(() => toast.error('Could not load notifications'))
+      .catch(() => notifyError('Could not load notifications'))
       .finally(() => setLoading(false))
   }
 
@@ -21,24 +21,34 @@ export default function NotificationsPage() {
 
   const markRead = async (id) => {
     setNotifications(prev => prev.map(n => n.id === id ? { ...n, read: true } : n))
-    try { await api.put(`/notifications/${id}/read`) } catch { fetchNotifs() }
+    try { await api.patch(`/notifications/${id}/read`) } catch { fetchNotifs() }
   }
 
   const markAllRead = async () => {
     setNotifications(prev => prev.map(n => ({ ...n, read: true })))
-    try { await api.put('/notifications/read-all') } catch { toast.error('Failed to mark all read'); fetchNotifs() }
+    try { await api.patch('/notifications/read-all') } catch { notifyError('Failed to mark all read'); fetchNotifs() }
+  }
+
+  const deleteOne = async (e, id) => {
+    e.stopPropagation()
+    try {
+      await api.delete(`/notifications/${id}`)
+      setNotifications(prev => prev.filter(n => n.id !== id))
+    } catch {
+      notifyError('Failed to delete')
+      fetchNotifs()
+    }
   }
 
   const clearAll = async () => {
-    if (!window.confirm('Are you sure you want to clear all notifications? This cannot be undone.')) return
+    if (!window.confirm('Delete all notifications permanently?')) return
     try {
       await api.delete('/notifications')
       setNotifications([])
-      toast.success('All notifications cleared')
+      notifySuccess('Notifications deleted')
     } catch {
-      // If DELETE endpoint doesn't exist, just clear UI
-      setNotifications([])
-      toast.success('Notifications cleared')
+      notifyError('Failed to clear notifications')
+      fetchNotifs()
     }
   }
 
@@ -149,7 +159,12 @@ export default function NotificationsPage() {
                     )}
                   </div>
 
-                  {!n.read && <span className="bg-primary rounded-circle flex-shrink-0 mt-2" style={{ width: 10, height: 10 }} />}
+                  <div className="d-flex flex-column align-items-end gap-2 flex-shrink-0">
+                    {!n.read && <span className="bg-primary rounded-circle" style={{ width: 10, height: 10 }} />}
+                    <button type="button" className="btn btn-sm btn-link text-danger p-0" onClick={e => deleteOne(e, n.id)} title="Delete">
+                      <i className="bi bi-trash" />
+                    </button>
+                  </div>
                 </div>
               )
             })}

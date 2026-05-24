@@ -7,16 +7,12 @@ export function useTheme() {
 }
 
 export function ThemeProvider({ children }) {
-  const [theme, setTheme] = useState(() => {
-    return localStorage.getItem('theme') || 'light'
-  })
+  const theme = 'light'
+  const toggleTheme = () => {}
 
   useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme)
-    localStorage.setItem('theme', theme)
-  }, [theme])
-
-  const toggleTheme = () => setTheme(t => t === 'light' ? 'dark' : 'light')
+    document.documentElement.setAttribute('data-theme', 'light')
+  }, [])
 
   return (
     <ThemeContext.Provider value={{ theme, toggleTheme }}>

@@ -1,32 +1,25 @@
-import React from 'react';
+import React from 'react'
 
 export default function PropertyCardSkeleton() {
   return (
-    <div className="card shadow-sm overflow-hidden" style={{ borderRadius: 'var(--radius-xl)', border: '1px solid var(--border-light)', height: '100%' }} aria-hidden="true">
-      <div className="placeholder-glow">
-
-        <div className="placeholder w-100" style={{ height: '240px', backgroundColor: '#e2e8f0', opacity: 0.6 }}></div>
-      </div>
-      <div className="card-body p-4 placeholder-glow d-flex flex-column">
-        <div className="placeholder col-9 rounded mb-3" style={{ height: '1.25rem', backgroundColor: '#e2e8f0', opacity: 0.6 }}></div>
-        <div className="mb-4">
-          <span className="placeholder col-6 me-2 rounded" style={{ height: '0.85rem', backgroundColor: '#e2e8f0', opacity: 0.5 }}></span>
+    <div style={{ background: 'var(--bg-surface)', borderRadius: 'var(--r-xl)', border: '1px solid var(--border-subtle)', overflow: 'hidden', height: '100%' }}>
+      <div className="skeleton" style={{ height: 220, borderRadius: 0 }} />
+      <div style={{ padding: '1.25rem 1.5rem 1.5rem' }}>
+        <div className="skeleton" style={{ height: 20, borderRadius: 'var(--r-sm)', marginBottom: '0.75rem', width: '75%' }} />
+        <div className="skeleton" style={{ height: 14, borderRadius: 'var(--r-sm)', marginBottom: '1.25rem', width: '55%' }} />
+        <div className="d-flex gap-3 mb-4 pb-3" style={{ borderBottom: '1px solid var(--border-subtle)' }}>
+          <div className="skeleton" style={{ height: 14, width: 55, borderRadius: 'var(--r-sm)' }} />
+          <div className="skeleton" style={{ height: 14, width: 55, borderRadius: 'var(--r-sm)' }} />
+          <div className="skeleton" style={{ height: 14, width: 65, borderRadius: 'var(--r-sm)' }} />
         </div>
-
-        <div className="d-flex justify-content-between align-items-center mb-4 pb-3 border-bottom">
-          <span className="placeholder col-3 rounded" style={{ height: '1.2rem', backgroundColor: '#e2e8f0', opacity: 0.5 }}></span>
-          <span className="placeholder col-3 rounded" style={{ height: '1.2rem', backgroundColor: '#e2e8f0', opacity: 0.5 }}></span>
-          <span className="placeholder col-3 rounded" style={{ height: '1.2rem', backgroundColor: '#e2e8f0', opacity: 0.5 }}></span>
-        </div>
-
-        <div className="mt-auto d-flex justify-content-between align-items-end">
-          <div className="w-50">
-            <span className="placeholder col-5 rounded d-block mb-2" style={{ height: '0.6rem', backgroundColor: '#e2e8f0', opacity: 0.6 }}></span>
-            <span className="placeholder col-8 rounded d-block" style={{ height: '1.8rem', backgroundColor: '#e2e8f0', opacity: 0.6 }}></span>
+        <div className="d-flex justify-content-between align-items-center">
+          <div>
+            <div className="skeleton" style={{ height: 10, width: 70, borderRadius: 'var(--r-sm)', marginBottom: '0.4rem' }} />
+            <div className="skeleton" style={{ height: 24, width: 110, borderRadius: 'var(--r-sm)' }} />
           </div>
-          <span className="placeholder col-3" style={{ height: '2rem', borderRadius: 'var(--radius-pill)', backgroundColor: '#e2e8f0', opacity: 0.5 }}></span>
+          <div className="skeleton" style={{ height: 28, width: 80, borderRadius: 'var(--r-pill)' }} />
         </div>
       </div>
     </div>
-  );
+  )
 }

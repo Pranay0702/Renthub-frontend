@@ -1,20 +1,15 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useCallback, useRef } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
-import { toast } from 'react-toastify'
+import { notifySuccess, notifyError, notifyInfo } from '@/shared/utils/toast'
 import { useAuth } from '@/modules/auth/context/AuthContext'
 import Viewer360 from '@/modules/property/components/Viewer360'
 import PropertyCard from '@/modules/property/components/PropertyCard'
 import api, { getFullImageUrl } from '@/api/axios'
-
-
-import 'leaflet/dist/leaflet.css'
-import L from 'leaflet'
-import { MapContainer, TileLayer, Marker } from 'react-leaflet'
-import icon from 'leaflet/dist/images/marker-icon.png'
-import iconShadow from 'leaflet/dist/images/marker-shadow.png'
-
-// Fix default Leaflet marker icon issues in React
-L.Marker.prototype.options.icon = L.icon({ iconUrl: icon, shadowUrl: iconShadow })
+import ReportModal from '@/shared/components/ReportModal'
+import RoomPicker from '@/shared/components/RoomPicker'
+import RentHubMap from '@/shared/components/RentHubMap'
+import { findConversationId, loadConversationThread } from '@/shared/utils/messaging'
+import { getListingStatusLabel } from '@/shared/utils/listingStatus'
 
 // ── Amenity icon helper ──────────────────────────────────────────
 const getAmenityIcon = (name) => {
@@ -39,21 +34,39 @@ function ReviewSection({ propertyId }) {
    const [form, setForm] = useState({ rating: 0, comment: '' })
    const [submitting, setSubmitting] = useState(false)
    const [revLoading, setRevLoading] = useState(true)
+   const [canReview, setCanReview] = useState(null)
+   const [alreadyReviewed, setAlreadyReviewed] = useState(false)
 
    useEffect(() => {
       api.get(`/reviews/property/${propertyId}`)
          .then(res => {
             const data = res.data.data || res.data
-            // response shape: { reviews: [], averageRating: N }
+            let list = []
             if (data && Array.isArray(data.reviews)) {
-               setReviews(data.reviews)
+               list = data.reviews
             } else {
-               setReviews(data.content || (Array.isArray(data) ? data : []))
+               list = data.content || (Array.isArray(data) ? data : [])
             }
+            setReviews(list)
+            if (user) setAlreadyReviewed(list.some(r => r.reviewerId === user.id))
          })
          .catch(() => { })
          .finally(() => setRevLoading(false))
-   }, [propertyId])
+   }, [propertyId, user])
+
+   useEffect(() => {
+      if (!user || user.role !== 'STUDENT') return
+      api.get('/bookings/my')
+         .then(res => {
+            const bookings = res.data.data || []
+            const eligible = bookings.some(b =>
+               b.propertyId === propertyId &&
+               (b.status === 'CONFIRMED' || b.status === 'APPROVED' || b.status === 'COMPLETED')
+            )
+            setCanReview(eligible)
+         })
+         .catch(() => setCanReview(false))
+   }, [propertyId, user])
 
    const safeReviews = Array.isArray(reviews) ? reviews : []
    const avgRating = safeReviews.length
@@ -62,16 +75,19 @@ function ReviewSection({ propertyId }) {
 
    const handleSubmit = async (e) => {
       e.preventDefault()
-      if (form.rating < 1) return toast.error('Please select at least 1 star')
-      if (!form.comment.trim()) return toast.error('Please write a comment')
+      if (form.rating < 1) return notifyError('Please select at least 1 star')
+      if (!form.comment.trim()) return notifyError('Please write a review comment')
       setSubmitting(true)
       try {
-         const res = await api.post('/reviews', { propertyId: Number(propertyId), ...form })
-         setReviews(prev => [res.data.data, ...prev])
+         const res = await api.post('/reviews', { propertyId, rating: form.rating, comment: form.comment })
+         const newReview = res.data.data
+         setReviews(prev => [newReview, ...prev])
          setForm({ rating: 0, comment: '' })
-         toast.success('Review submitted!')
+         setAlreadyReviewed(true)
+         notifySuccess('Review submitted!')
       } catch (err) {
-         toast.error(err.response?.data?.message || 'Failed to submit review')
+         const msg = err.response?.data?.message || err.response?.data?.error || 'Failed to submit review'
+         notifyError(msg)
       } finally { setSubmitting(false) }
    }
 
@@ -79,15 +95,14 @@ function ReviewSection({ propertyId }) {
 
    return (
       <div className="mb-5 pb-5 border-bottom">
-         {/* Header with avg rating */}
          <div className="d-flex flex-wrap align-items-center gap-4 mb-4">
-            <h3 className="fw-bold text-dark mb-0" style={{ fontFamily: 'Outfit', fontSize: '1.75rem', letterSpacing: '-0.5px' }}>
+            <h3 className="fw-bold text-main mb-0" style={{ fontFamily: 'Outfit', fontSize: '1.75rem', letterSpacing: '-0.5px' }}>
                Reviews
             </h3>
             {avgRating && (
                <div className="d-flex align-items-center gap-2 px-3 py-2 rounded-pill shadow-sm"
                   style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-light)' }}>
-                  <span className="fw-bolder text-dark" style={{ fontFamily: 'Outfit', fontSize: '1.25rem' }}>{avgRating}</span>
+                  <span className="fw-bolder text-main" style={{ fontFamily: 'Outfit', fontSize: '1.25rem' }}>{avgRating}</span>
                   <div>
                      {[1, 2, 3, 4, 5].map(s => (
                         <i key={s} className={`bi bi-star${s <= Math.round(avgRating) ? '-fill' : ''} text-warning`} style={{ fontSize: '0.85rem' }} />
@@ -99,13 +114,12 @@ function ReviewSection({ propertyId }) {
          </div>
 
          {safeReviews.length === 0 && (
-            <div className="p-5 text-center rounded-4 border border-dashed mb-4" style={{ background: 'rgba(0,0,0,0.01)', borderColor: 'var(--border-light)' }}>
+            <div className="p-5 text-center rounded-4 mb-4" style={{ background: 'rgba(0,0,0,0.01)', border: '1px dashed var(--border-light)' }}>
                <i className="bi bi-chat-square-heart text-muted mb-3 d-block" style={{ fontSize: '2.5rem' }} />
                <p className="text-muted fw-medium mb-0">No reviews yet. Be the first to share your experience!</p>
             </div>
          )}
 
-         {/* Review list */}
          <div className="d-flex flex-column gap-3 mb-5">
             {safeReviews.map(r => (
                <div key={r.id} className="p-4 rounded-4"
@@ -116,9 +130,7 @@ function ReviewSection({ propertyId }) {
                            style={{ width: 44, height: 44, fontSize: '1.1rem' }}>
                            {(r.reviewerName || 'A').charAt(0)}
                         </div>
-                        <div>
-                           <div className="fw-bold text-dark" style={{ fontFamily: 'Outfit', fontSize: '1.05rem' }}>{r.reviewerName || 'Anonymous'}</div>
-                        </div>
+                        <div className="fw-bold text-main" style={{ fontFamily: 'Outfit', fontSize: '1.05rem' }}>{r.reviewerName || 'Anonymous'}</div>
                      </div>
                      <div className="d-flex gap-1">
                         {[1, 2, 3, 4, 5].map(s => (
@@ -126,48 +138,62 @@ function ReviewSection({ propertyId }) {
                         ))}
                      </div>
                   </div>
-                  <p className="text-dark mb-0" style={{ fontSize: '1rem', lineHeight: 1.6, color: '#334155' }}>"{r.comment}"</p>
+                  <div style={{ fontSize: '0.9rem', lineHeight: 1.6, color: 'var(--text-sub)' }}>"{r.comment}"</div>
                </div>
             ))}
          </div>
 
-         {/* Submit review form — only for logged-in students */}
          {user?.role === 'STUDENT' && (
-            <div className="p-4 p-md-5 rounded-4" style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-light)', boxShadow: 'var(--shadow-md)' }}>
-               <h4 className="fw-bold mb-4" style={{ fontFamily: 'Outfit' }}>Write a Review</h4>
-               <form onSubmit={handleSubmit}>
-                  <div className="mb-4">
-                     <label className="form-label small fw-bold text-muted text-uppercase tracking-wide">Your Rating</label>
-                     <div className="d-flex gap-2">
-                        {[1, 2, 3, 4, 5].map(s => (
-                           <button type="button" key={s}
-                              onClick={() => setForm(p => ({ ...p, rating: s }))}
-                              className="btn p-0 border-0"
-                              style={{ fontSize: '2rem', color: s <= form.rating ? '#f59e0b' : '#e2e8f0', transition: 'color 0.2s, transform 0.1s' }}
-                              onMouseOver={e => e.currentTarget.style.transform = 'scale(1.1)'}
-                              onMouseOut={e => e.currentTarget.style.transform = 'scale(1)'}>
-                              <i className={`bi bi-star${s <= form.rating ? '-fill' : ''}`} />
-                           </button>
-                        ))}
+            alreadyReviewed ? (
+               <div className="p-4 rounded-4 text-center" style={{ background: 'var(--primary-light)', border: '1px solid var(--primary)' }}>
+                  <i className="bi bi-check-circle-fill text-success me-2" />
+                  <span className="fw-semibold" style={{ color: 'var(--primary)' }}>You have already reviewed this property.</span>
+               </div>
+            ) : canReview === false ? (
+               <div className="p-4 rounded-4 d-flex align-items-start gap-3" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-light)' }}>
+                  <i className="bi bi-info-circle-fill text-primary mt-1" style={{ fontSize: '1.2rem', flexShrink: 0 }} />
+                  <div>
+                     <div className="fw-bold mb-1">Reviews require a confirmed booking</div>
+                     <div className="text-muted small">You can write a review after your booking for this property is approved by the landlord.</div>
+                  </div>
+               </div>
+            ) : canReview === true ? (
+               <div className="p-4 p-md-5 rounded-4" style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-light)', boxShadow: 'var(--shadow-md)' }}>
+                  <h4 className="fw-bold mb-4" style={{ fontFamily: 'Outfit' }}>Write a Review</h4>
+                  <form onSubmit={handleSubmit}>
+                     <div className="mb-4">
+                        <label className="form-label small fw-bold text-muted text-uppercase tracking-wide">Your Rating</label>
+                        <div className="d-flex gap-2">
+                           {[1, 2, 3, 4, 5].map(s => (
+                              <button type="button" key={s}
+                                 onClick={() => setForm(p => ({ ...p, rating: s }))}
+                                 className="btn p-0 border-0"
+                                 style={{ fontSize: '2rem', color: s <= form.rating ? '#f59e0b' : '#e2e8f0', transition: 'color 0.2s, transform 0.1s' }}
+                                 onMouseOver={e => e.currentTarget.style.transform = 'scale(1.1)'}
+                                 onMouseOut={e => e.currentTarget.style.transform = 'scale(1)'}>
+                                 <i className={`bi bi-star${s <= form.rating ? '-fill' : ''}`} />
+                              </button>
+                           ))}
+                        </div>
                      </div>
-                  </div>
-                  <div className="mb-4">
-                     <label className="form-label small fw-bold text-muted text-uppercase tracking-wide">Comment</label>
-                     <textarea className="form-control" rows={4}
-                        placeholder="Share your honest experience with this property..."
-                        value={form.comment}
-                        onChange={e => {
-                           if (e.target.value.length <= 500) setForm(p => ({ ...p, comment: e.target.value }))
-                        }}
-                        style={{ padding: '1rem', borderRadius: '12px', background: '#f8fafc', border: '1px solid #cbd5e1' }}
-                        required />
-                     <div className="text-muted small text-end mt-2 fw-medium">{form.comment.length}/500 characters</div>
-                  </div>
-                  <button type="submit" className="btn btn-primary rounded-pill px-5 py-3 fw-bold w-100 w-md-auto shadow" disabled={submitting}>
-                     {submitting ? <><span className="spinner-border spinner-border-sm me-2" />Submitting...</> : 'Post Review'}
-                  </button>
-               </form>
-            </div>
+                     <div className="mb-4">
+                        <label className="form-label small fw-bold text-muted text-uppercase tracking-wide">Comment</label>
+                        <textarea className="form-control" rows={4}
+                           placeholder="Share your honest experience with this property..."
+                           value={form.comment}
+                           onChange={e => {
+                              if (e.target.value.length <= 500) setForm(p => ({ ...p, comment: e.target.value }))
+                           }}
+                           style={{ padding: '1rem', borderRadius: '12px', background: 'var(--bg-elevated)', border: '1px solid var(--border-light)' }}
+                           required />
+                        <div className="text-muted small text-end mt-2 fw-medium">{form.comment.length}/500 characters</div>
+                     </div>
+                     <button type="submit" className="btn btn-primary rounded-pill px-5 py-3 fw-bold w-100 w-md-auto shadow" disabled={submitting}>
+                        {submitting ? <><span className="spinner-border spinner-border-sm me-2" />Submitting...</> : 'Post Review'}
+                     </button>
+                  </form>
+               </div>
+            ) : null
          )}
       </div>
    )
@@ -178,16 +204,16 @@ function SimilarProperties({ propertyId, type, city }) {
    const [similar, setSimilar] = useState([])
 
    useEffect(() => {
-      api.get('/properties', { params: { type, city, size: 4 } })
-         .then(res => setSimilar((res.data.data?.content || []).filter(p => p.id !== Number(propertyId))))
-         .catch(() => { })
-   }, [propertyId, type, city])
+      api.get(`/recommendations/similar/${propertyId}`)
+         .then(res => setSimilar(res.data.data || []))
+         .catch(() => setSimilar([]))
+   }, [propertyId])
 
    if (!similar.length) return null
 
    return (
       <div className="container py-5 mt-2">
-         <h3 className="fw-bold text-dark mb-4" style={{ fontFamily: 'Outfit', fontSize: '1.75rem', letterSpacing: '-0.5px' }}>
+         <h3 className="fw-bold text-main mb-4" style={{ fontFamily: 'Outfit', fontSize: '1.75rem', letterSpacing: '-0.5px' }}>
             Explore Similar Rentals
          </h3>
          <div className="row g-4">
@@ -209,8 +235,8 @@ function ExpandableDescription({ text }) {
 
    return (
       <div className="mb-5 pb-5 border-bottom">
-         <h3 className="fw-bolder text-dark mb-4" style={{ fontFamily: 'Outfit', fontSize: '1.75rem', letterSpacing: '-0.5px' }}>About this property</h3>
-         <p className="text-dark" style={{ fontSize: '1.1rem', lineHeight: 1.8, whiteSpace: 'pre-wrap', color: '#334155', fontWeight: 400 }}>
+         <h3 className="fw-bolder text-main mb-4" style={{ fontFamily: 'Outfit', fontSize: '1.75rem', letterSpacing: '-0.5px' }}>About this property</h3>
+         <p className="text-main" style={{ fontSize: '1.1rem', lineHeight: 1.8, whiteSpace: 'pre-wrap', color: 'var(--text-sub)', fontWeight: 400 }}>
             {isLong && !expanded ? text.slice(0, LIMIT) + '...' : (text || 'No description provided.')}
          </p>
          {isLong && (
@@ -225,12 +251,14 @@ function ExpandableDescription({ text }) {
 // ── Main Page ────────────────────────────────────────────────────
 export default function PropertyDetailPage() {
    const { id } = useParams()
-   const { user, isLandlord } = useAuth()
+   const { user, isLandlord, isAdmin } = useAuth()
    const navigate = useNavigate()
 
    const [property, setProperty] = useState(null)
    const [loading, setLoading] = useState(true)
-   const [bookingForm, setBookingForm] = useState({ moveInDate: '', duration: '12 Months' })
+   const [bookingForm, setBookingForm] = useState({ moveInDate: '', durationMonths: 12 })
+   const [selectedRoomId, setSelectedRoomId] = useState(null)
+   const [rooms, setRooms] = useState([])
    const [bookingLoading, setBookingLoading] = useState(false)
    const [isSaved, setIsSaved] = useState(false)
    const [activeImg, setActiveImg] = useState(0)
@@ -240,16 +268,35 @@ export default function PropertyDetailPage() {
    const [showMsgModal, setShowMsgModal] = useState(false)
    const [msgText, setMsgText] = useState('')
    const [msgSending, setMsgSending] = useState(false)
-   const [msgCount, setMsgCount] = useState(0) // messages sent so far in this convo
+   const [msgCount, setMsgCount] = useState(0)
+   const [collegeDistances, setCollegeDistances] = useState([])
+   const viewRecordedRef = useRef(false)
+   const [showReport, setShowReport] = useState(false)
    const isOwner = isLandlord() && property?.landlordId === user?.id
+   const showStudentActions = !isLandlord() && !isAdmin()
 
    useEffect(() => {
       window.scrollTo(0, 0)
       api.get(`/properties/${id}`)
-         .then(res => setProperty(res.data.data))
-         .catch(() => toast.error('Property not found'))
+         .then(res => {
+            const p = res.data.data
+            setProperty(p)
+            const list = p.rooms || []
+            setRooms(list)
+            const firstAvail = list.find(r => r.availabilityStatus === 'AVAILABLE')
+            if (firstAvail) setSelectedRoomId(firstAvail.id)
+         })
+         .catch(() => notifyError('Property not found'))
          .finally(() => setLoading(false))
    }, [id])
+
+   useEffect(() => {
+      if (!property?.id || !user || viewRecordedRef.current) return
+      if (user.role === 'LANDLORD' && property.landlordId === user.id) return
+      if (user.role === 'ADMIN') return
+      viewRecordedRef.current = true
+      api.post(`/properties/${property.id}/view`).catch(() => {})
+   }, [property?.id, property?.landlordId, user])
 
    // Fetch saved state once property is loaded and user is logged in
    useEffect(() => {
@@ -261,16 +308,18 @@ export default function PropertyDetailPage() {
 
    // Load how many messages student already sent to this landlord about this property
    useEffect(() => {
-      if (!user || !property) return
-      if (user.role !== 'STUDENT') return
-      api.get('/messages/conversation', {
-         params: { propertyId: property.id, otherUserId: property.landlordId }
-      })
-         .then(res => {
-            const sent = (res.data.data || []).filter(m => m.senderId === user.id).length
-            setMsgCount(sent)
-         })
-         .catch(() => { })
+      if (!property?.id) return
+      api.get(`/colleges/property/${property.id}/distances`)
+         .then(res => setCollegeDistances((res.data.data || []).slice(0, 5)))
+         .catch(() => setCollegeDistances([]))
+   }, [property?.id])
+
+   useEffect(() => {
+      if (!user || !property || user.role !== 'STUDENT') return
+      findConversationId(api, property.id, property.landlordId, user.role)
+         .then(convId => convId ? loadConversationThread(api, convId) : [])
+         .then(msgs => setMsgCount(msgs.filter(m => m.senderId === user.id).length))
+         .catch(() => setMsgCount(0))
    }, [user, property])
 
    const handleOpenMsg = () => {
@@ -292,22 +341,23 @@ export default function PropertyDetailPage() {
          })
          setMsgCount(prev => prev + 1)
          setMsgText('')
-         toast.success('Message sent!')
+         notifySuccess('Message sent!')
          if (msgCount + 1 >= MAX_INITIAL) {
             setTimeout(() => { setShowMsgModal(false); navigate('/messages') }, 1200)
          }
       } catch (err) {
-         toast.error(err.response?.data?.message || 'Failed to send message')
+         notifyError(err.response?.data?.message || 'Failed to send message')
       } finally { setMsgSending(false) }
    }
 
    const handleSave = async () => {
       if (!user) return navigate('/login')
       try {
-         const res = await api.post(`/favorites/toggle/${property.id}`)
-         setIsSaved(res.data.data)
-         toast.success(res.data.message)
-      } catch { toast.error('Failed to save') }
+         const res = await api.post(`/favorites/${property.id}`)
+         const saved = res.data.data?.saved ?? res.data.data
+         setIsSaved(!!saved)
+         notifySuccess(saved ? 'Saved to favorites' : 'Removed from favorites')
+      } catch { notifyError('Failed to save') }
    }
 
    const handleShare = () => {
@@ -315,31 +365,55 @@ export default function PropertyDetailPage() {
          navigator.share({ title: property.title, url: window.location.href })
       } else {
          navigator.clipboard.writeText(window.location.href)
-            .then(() => toast.success('Link copied to clipboard!'))
-            .catch(() => toast.error('Could not copy link'))
+            .then(() => notifySuccess('Link copied to clipboard!'))
+            .catch(() => notifyError('Could not copy link'))
       }
    }
 
    const handleBooking = async (e) => {
       e.preventDefault()
       if (!user) return navigate('/login')
-      if (!bookingForm.moveInDate) return toast.error('Please select a move-in date')
+      if (!bookingForm.moveInDate) return notifyError('Please select a move-in date')
+      // Ensure date is today or future
+      const selectedDate = new Date(bookingForm.moveInDate)
+      selectedDate.setHours(0, 0, 0, 0)
+      const today = new Date()
+      today.setHours(0, 0, 0, 0)
+      if (selectedDate < today) return notifyError('Move-in date must be today or a future date')
+      if (rooms.length > 0 && !selectedRoomId) return notifyError('Please select a room')
       setBookingLoading(true)
       try {
-         await api.post('/bookings', {
+         const payload = {
             propertyId: property.id,
             moveInDate: bookingForm.moveInDate,
-            message: `Requested Duration: ${bookingForm.duration}`,
-         })
-         toast.success('Lease request sent successfully!')
+            durationMonths: Number(bookingForm.durationMonths),
+         }
+         if (selectedRoomId) payload.roomId = selectedRoomId
+         await api.post('/bookings', payload)
+         notifySuccess('Lease request sent successfully!')
+         setBookingForm({ moveInDate: '', durationMonths: 12 })
       } catch (err) {
-         toast.error(err.response?.data?.message || 'Booking failed. Please try again.')
+         const msg = err.response?.data?.message || err.response?.data?.error || 'Booking failed. Please try again.'
+         notifyError(msg)
       } finally { setBookingLoading(false) }
    }
 
+   const imageCount = property?.images?.length || 0
+
+   useEffect(() => {
+      if (imageCount <= 1) return
+      const timer = setInterval(() => {
+         setActiveImg(i => (i + 1) % imageCount)
+      }, 4000)
+      return () => clearInterval(timer)
+   }, [imageCount, id])
+
+   const selectedRoom = rooms.find(r => r.id === selectedRoomId)
+   const displayRent = selectedRoom?.effectiveRent ?? selectedRoom?.rentAmount ?? property?.pricePerMonth
+
    if (loading) return (
-      <div className="spinner-overlay" style={{ background: 'var(--bg-main)' }}>
-         <div className="spinner-border" style={{ color: 'var(--primary)', width: '3rem', height: '3rem' }} />
+      <div className="spinner-overlay">
+         <div className="spinner-rh" />
       </div>
    )
    if (!property) return (
@@ -355,22 +429,25 @@ export default function PropertyDetailPage() {
       </div>
    )
 
-   const normalImages = property.images?.filter(i => !(i.is360 || i['360'])) || []
-   const images360 = property.images?.filter(i => i.is360 || i['360']) || []
+   const normalImages = property.images || []
+
+   const goPrevImage = () => setActiveImg(i => (i - 1 + normalImages.length) % normalImages.length)
+   const goNextImage = () => setActiveImg(i => (i + 1) % normalImages.length)
+   const images360 = (property.tours360 || []).map(t => ({ imageUrl: t.tourUrl, id: t.id }))
+      .concat(property.images?.filter(i => i.is360 || i['360']) || [])
 
 
 
    const displayImg = normalImages.length > 0
       ? getFullImageUrl(normalImages[activeImg]?.imageUrl) || getFullImageUrl(normalImages[0]?.imageUrl)
-      // ? normalImages[activeImg]?.imageUrl || normalImages[0]?.imageUrl
       : 'https://placehold.co/1200x800?text=No+Photo+Available'
 
    return (
       <div style={{ background: 'var(--bg-main)', minHeight: '100vh' }}>
          {/* ── HERO GALLERY ── */}
          <div className="container pt-4 pb-4">
-            <button className="btn btn-light mb-3 rounded-pill fw-bold px-4 py-2 shadow-sm border" onClick={() => navigate(-1)} style={{ color: 'var(--text-main)' }}>
-               <i className="bi bi-arrow-left me-2" /> Back to Listings
+            <button className="btn-back" onClick={() => navigate(-1)} id="detail-back">
+               <i className="bi bi-arrow-left" /> Back to Listings
             </button>
 
             <div className="row g-2 position-relative" style={{ height: 'min(60vh, 550px)', borderRadius: 'var(--radius-xl)', overflow: 'hidden' }}>
@@ -383,18 +460,34 @@ export default function PropertyDetailPage() {
                      alt="Main"
                      onError={e => { e.target.src = 'https://placehold.co/1200x800?text=Listing' }}
                   />
+                  {normalImages.length > 1 && (
+                     <>
+                        <button type="button" className="btn btn-light rounded-circle position-absolute top-50 start-0 translate-middle-y ms-3 shadow"
+                           style={{ zIndex: 5, width: 42, height: 42 }} onClick={goPrevImage} aria-label="Previous photo">
+                           <i className="bi bi-chevron-left" />
+                        </button>
+                        <button type="button" className="btn btn-light rounded-circle position-absolute top-50 end-0 translate-middle-y me-3 shadow"
+                           style={{ zIndex: 5, width: 42, height: 42 }} onClick={goNextImage} aria-label="Next photo">
+                           <i className="bi bi-chevron-right" />
+                        </button>
+                        <div className="position-absolute bottom-0 start-50 translate-middle-x mb-3 px-3 py-1 rounded-pill text-white small fw-bold"
+                           style={{ background: 'rgba(0,0,0,0.55)', zIndex: 5 }}>
+                           {activeImg + 1} / {normalImages.length}
+                        </div>
+                     </>
+                  )}
                   {/* Overlay tags */}
                   <div className="position-absolute top-0 start-0 p-4 d-flex gap-2">
                      <span className="badge px-3 py-2 rounded-pill shadow-sm text-white"
                         style={{ background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(8px)', border: '1px solid rgba(255,255,255,0.2)', fontSize: '0.8rem', fontWeight: 600 }}>
-                        <i className="bi bi-patch-check-fill text-success me-1" /> VERIFIED {property.type}
+                        <i className="bi bi-patch-check-fill text-success me-1" /> VERIFIED {property.propertyType || property.type}
                      </span>
-                     {property.status === 'AVAILABLE' && (
-                        <span className="badge px-3 py-2 rounded-pill shadow-sm text-white"
-                           style={{ background: 'linear-gradient(135deg, var(--primary), var(--primary-dark))', fontSize: '0.8rem', fontWeight: 600 }}>
-                           AVAILABLE NOW
-                        </span>
-                     )}
+                     <span className="badge px-3 py-2 rounded-pill shadow-sm text-white"
+                        style={{ background: 'linear-gradient(135deg, var(--primary), var(--primary-dark))', fontSize: '0.8rem', fontWeight: 600 }}>
+                        {property.totalRoomCount > 0
+                           ? `${property.availableRoomCount || 0} of ${property.totalRoomCount} rooms · ${getListingStatusLabel(property.status)}`
+                           : getListingStatusLabel(property.status)}
+                     </span>
                   </div>
 
                   {/* Play Button */}
@@ -465,7 +558,6 @@ export default function PropertyDetailPage() {
                      <img
                         key={i}
                         src={getFullImageUrl(img.imageUrl)}
-                        // src={img.imageUrl}
                         className="rounded-3 object-fit-cover flex-shrink-0 shadow-sm"
                         style={{ width: 90, height: 64, cursor: 'pointer', border: activeImg === i ? '2px solid var(--primary)' : '2px solid transparent', opacity: activeImg === i ? 1 : 0.6, transition: 'all 0.2s' }}
                         loading="lazy"
@@ -483,7 +575,7 @@ export default function PropertyDetailPage() {
                <div className="col-lg-7 col-xl-8">
                   {/* Title block */}
                   <div className="mb-5 pb-5 border-bottom">
-                     <h1 className="fw-bolder text-dark mb-3" style={{ fontFamily: 'Outfit', fontSize: 'clamp(2.2rem, 4vw, 3.2rem)', letterSpacing: '-1.5px', lineHeight: 1.1 }}>
+                     <h1 className="fw-bolder text-main mb-3" style={{ fontFamily: 'Outfit', fontSize: 'clamp(2.2rem, 4vw, 3.2rem)', letterSpacing: '-1.5px', lineHeight: 1.1 }}>
                         {property.title}
                      </h1>
                      <div className="text-muted fw-medium d-flex align-items-center gap-2 mb-4" style={{ fontSize: '1.1rem' }}>
@@ -492,31 +584,31 @@ export default function PropertyDetailPage() {
                      </div>
 
                      {/* Premium Info Strip */}
-                     <div className="d-flex flex-wrap gap-3 gap-md-5 py-4 px-4 bg-white rounded-4 shadow-sm border" style={{ borderColor: 'var(--border-light)' }}>
+                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1.5rem 2.5rem', padding: '1.25rem 1.5rem', background: 'var(--bg-elevated)', borderRadius: 'var(--r-lg)', border: '1px solid var(--border-subtle)' }}>
                         {property.areaSqFt && (
-                           <div className="d-flex align-items-center gap-3">
-                              <i className="bi bi-rulers text-primary p-3 bg-primary-light rounded-circle" style={{ fontSize: '1.5rem', background: 'var(--primary-light)' }} />
+                           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                              <div style={{ width: 40, height: 40, borderRadius: 'var(--r-md)', background: 'var(--primary-light)', color: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem' }}><i className="bi bi-rulers" /></div>
                               <div>
-                                 <div className="text-muted fw-bold text-uppercase" style={{ fontSize: '0.7rem', letterSpacing: '1px' }}>Living Area</div>
-                                 <div className="fw-bolder text-dark" style={{ fontFamily: 'Outfit', fontSize: '1.4rem' }}>{property.areaSqFt} <span style={{ fontSize: '1rem', fontWeight: 500 }}>sq ft</span></div>
+                                 <div style={{ fontSize: '0.68rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '1px', color: 'var(--text-muted)' }}>Living Area</div>
+                                 <div style={{ fontFamily: 'Outfit', fontWeight: 800, fontSize: '1.2rem', color: 'var(--text-main)' }}>{property.areaSqFt} <span style={{ fontSize: '0.9rem', fontWeight: 500 }}>sq ft</span></div>
                               </div>
                            </div>
                         )}
                         {property.bedrooms != null && (
-                           <div className="d-flex align-items-center gap-3">
-                              <i className="bi bi-moon-stars text-primary p-3 bg-primary-light rounded-circle" style={{ fontSize: '1.5rem', background: 'var(--primary-light)' }} />
+                           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                              <div style={{ width: 40, height: 40, borderRadius: 'var(--r-md)', background: 'var(--primary-light)', color: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem' }}><i className="bi bi-moon-stars" /></div>
                               <div>
-                                 <div className="text-muted fw-bold text-uppercase" style={{ fontSize: '0.7rem', letterSpacing: '1px' }}>Bedrooms</div>
-                                 <div className="fw-bolder text-dark" style={{ fontFamily: 'Outfit', fontSize: '1.4rem' }}>{property.bedrooms}</div>
+                                 <div style={{ fontSize: '0.68rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '1px', color: 'var(--text-muted)' }}>Bedrooms</div>
+                                 <div style={{ fontFamily: 'Outfit', fontWeight: 800, fontSize: '1.2rem', color: 'var(--text-main)' }}>{property.bedrooms}</div>
                               </div>
                            </div>
                         )}
-                        {property.bathrooms != null && (
-                           <div className="d-flex align-items-center gap-3">
-                              <i className="bi bi-droplet text-primary p-3 bg-primary-light rounded-circle" style={{ fontSize: '1.5rem', background: 'var(--primary-light)' }} />
+                        {(property.bathrooms ?? property.bathroomCount) != null && (
+                           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                              <div style={{ width: 40, height: 40, borderRadius: 'var(--r-md)', background: 'var(--primary-light)', color: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem' }}><i className="bi bi-droplet" /></div>
                               <div>
-                                 <div className="text-muted fw-bold text-uppercase" style={{ fontSize: '0.7rem', letterSpacing: '1px' }}>Bathrooms</div>
-                                 <div className="fw-bolder text-dark" style={{ fontFamily: 'Outfit', fontSize: '1.4rem' }}>{property.bathrooms}</div>
+                                 <div style={{ fontSize: '0.68rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '1px', color: 'var(--text-muted)' }}>Bathrooms</div>
+                                 <div style={{ fontFamily: 'Outfit', fontWeight: 800, fontSize: '1.2rem', color: 'var(--text-main)' }}>{property.bathrooms ?? property.bathroomCount}</div>
                               </div>
                            </div>
                         )}
@@ -528,7 +620,7 @@ export default function PropertyDetailPage() {
 
                   {/* Amenities */}
                   <div className="mb-5 pb-5 border-bottom">
-                     <h3 className="fw-bolder text-dark mb-4" style={{ fontFamily: 'Outfit', fontSize: '1.75rem', letterSpacing: '-0.5px' }}>
+                     <h3 className="fw-bolder text-main mb-4" style={{ fontFamily: 'Outfit', fontSize: '1.75rem', letterSpacing: '-0.5px' }}>
                         What this place offers
                      </h3>
                      {property.amenities?.length > 0 ? (
@@ -539,7 +631,7 @@ export default function PropertyDetailPage() {
                                     style={{ width: 48, height: 48, background: 'var(--bg-surface)', border: '1px solid var(--border-light)', color: 'var(--text-main)' }}>
                                     <i className={`bi ${getAmenityIcon(am)} fs-5`} />
                                  </div>
-                                 <span className="fw-medium text-dark flex-grow-1" style={{ fontSize: '1.1rem' }}>{am}</span>
+                                 <span className="fw-medium text-main flex-grow-1" style={{ fontSize: '1.1rem' }}>{am}</span>
                               </div>
                            ))}
                         </div>
@@ -551,89 +643,141 @@ export default function PropertyDetailPage() {
                   {/* Map */}
                   {property.latitude && property.longitude && (
                      <div className="mb-5 pb-5 border-bottom">
-                        <h3 className="fw-bolder text-dark mb-4" style={{ fontFamily: 'Outfit', fontSize: '1.75rem', letterSpacing: '-0.5px' }}>
+                        <h3 className="fw-bolder text-main mb-4" style={{ fontFamily: 'Outfit', fontSize: '1.75rem', letterSpacing: '-0.5px' }}>
                            Neighborhood Overview
                         </h3>
                         <p className="text-muted mb-4" style={{ fontSize: '1.05rem' }}>{property.address}, {property.city}</p>
-                        <div className="rounded-4 overflow-hidden position-relative shadow-sm" style={{ height: 400, border: '1px solid var(--border-light)' }}>
-                           <MapContainer
+                        <div className="position-relative">
+                           <RentHubMap
                               center={[property.latitude, property.longitude]}
-                              zoom={15} scrollWheelZoom={false}
-                              style={{ height: '100%', width: '100%', zIndex: 0 }}
-                              attributionControl={false}
-                           >
-                              <TileLayer url="https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png" />
-                              <Marker position={[property.latitude, property.longitude]} />
-                           </MapContainer>
-                           <div className="position-absolute bottom-0 start-0 m-4 px-4 py-3 rounded-pill shadow-lg text-dark fw-bold bg-white"
-                              style={{ zIndex: 1, border: '1px solid var(--border-light)' }}>
+                              zoom={15}
+                              height={400}
+                              markerPosition={[property.latitude, property.longitude]}
+                           />
+                           <div className="position-absolute bottom-0 start-0 m-4 px-4 py-3 rounded-pill shadow-lg text-main fw-bold"
+                              style={{ zIndex: 500, background: 'var(--bg-surface)', border: '1px solid var(--border-light)' }}>
                               <i className="bi bi-geo-alt-fill me-2 text-primary" /> {property.address}, {property.city}
                            </div>
                         </div>
                      </div>
                   )}
 
-                  {/* Reviews — students only */}
-                  {!isLandlord() && <ReviewSection propertyId={id} />}
+                  {property.videos?.length > 0 && (
+                     <div className="mb-5 pb-5 border-bottom">
+                        <h3 className="fw-bolder text-main mb-4" style={{ fontFamily: 'Outfit', fontSize: '1.75rem' }}>Property video</h3>
+                        <video src={getFullImageUrl(property.videos[0].videoUrl)} controls className="w-100 rounded-4 shadow-sm" style={{ maxHeight: 400 }} />
+                     </div>
+                  )}
+
+                  {collegeDistances.length > 0 && (
+                     <div className="mb-5 pb-5 border-bottom">
+                        <h3 className="fw-bolder text-main mb-4" style={{ fontFamily: 'Outfit', fontSize: '1.75rem' }}>Distance from colleges</h3>
+                        <div className="row g-3">
+                           {collegeDistances.map(c => (
+                              <div className="col-md-6" key={c.collegeId}>
+                                 <div style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--r-lg)', padding: '0.85rem 1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                    <div>
+                                       <div className="fw-bold">{c.collegeName}</div>
+                                       <small className="text-muted">{c.city}</small>
+                                    </div>
+                                    <div className="text-end">
+                                       <div className="fw-bold text-primary">{c.distanceKm?.toFixed(1)} km away</div>
+                                       {/* {c.estimatedWalkMinutes != null && (
+                                          <small className="text-muted">~{c.estimatedWalkMinutes} min walk</small>
+                                       )} */}
+                                    </div>
+                                 </div>
+                              </div>
+                           ))}
+                        </div>
+                     </div>
+                  )}
+
+                  {rooms.length > 0 && (
+                     <div className="mb-5 pb-5 border-bottom">
+                        <h3 className="fw-bolder text-main mb-4" style={{ fontFamily: 'Outfit', fontSize: '1.75rem' }}>Rooms in this listing</h3>
+                        <RoomPicker rooms={rooms} selectedId={selectedRoomId} onSelect={setSelectedRoomId} />
+                     </div>
+                  )}
+
+                  <div className="mb-5 pb-5 border-bottom">
+                     <p className="text-muted mb-0">Move-in dates are flexible. Choose any future date when requesting a lease. All dates are available unless a room is already booked.</p>
+                  </div>
+
+                  {showStudentActions && <ReviewSection propertyId={id} />}
                </div>
 
                {/* ── RIGHT SIDEBAR ── */}
                <div className="col-lg-5 col-xl-4 position-relative">
                   <div className="sticky-top" style={{ top: 120, zIndex: 10 }}>
 
+                     {isAdmin() && (
+                        <div className="alert border-0 rounded-4 mb-4 py-3 px-4" style={{ background: 'var(--primary-light)', color: 'var(--primary)' }}>
+                           <i className="bi bi-shield-lock-fill me-2" />
+                           <strong>Admin view</strong> — moderation only. Booking, messaging, and save actions are hidden.
+                        </div>
+                     )}
+
                      {/* Modern White Glassmorphic Request Card */}
                      <div className="card p-4 p-xl-5 shadow-xl border-0 mb-4" style={{ borderRadius: 'var(--radius-xl)', background: 'var(--bg-surface)', border: '1px solid var(--border-light)', boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.1)' }}>
                         {/* Price */}
                         <div className="d-flex align-items-baseline gap-2 mb-4">
-                           <span className="fw-bolder text-dark" style={{ fontFamily: 'Outfit', fontSize: '2.5rem', letterSpacing: '-1px' }}>
-                              Rs. {Number(property.pricePerMonth).toLocaleString()}
+                           <span className="fw-bolder text-main" style={{ fontFamily: 'Outfit', fontSize: '2.5rem', letterSpacing: '-1px' }}>
+                              Rs. {Number(displayRent || property.pricePerMonth).toLocaleString()}
                            </span>
-                           <span className="text-muted fw-medium" style={{ fontSize: '1.1rem' }}>/ month</span>
+                           <span className="text-muted fw-medium" style={{ fontSize: '1.1rem' }}>/ month{selectedRoom ? ` · ${selectedRoom.roomLabel}` : ''}</span>
                         </div>
 
                         {/* Booking form fields */}
-                        {!isLandlord() && (
-                           <div className="rounded-4 mb-4 p-3 border" style={{ background: '#f8fafc', borderColor: '#e2e8f0' }}>
-                              <div className="pb-3 mb-3 border-bottom" style={{ borderColor: '#e2e8f0' }}>
-                                 <label className="text-muted fw-bolder text-uppercase d-block mb-2 ps-1" style={{ fontSize: '0.65rem', letterSpacing: '1px' }}>Lease Start Date</label>
-                                 <input
-                                    type="date"
-                                    className="bg-transparent border-0 text-dark w-100 p-0 ps-1 fw-bold"
-                                    min={new Date().toISOString().split('T')[0]}
-                                    value={bookingForm.moveInDate}
-                                    onChange={e => setBookingForm(p => ({ ...p, moveInDate: e.target.value }))}
-                                    style={{ outline: 'none', boxShadow: 'none', fontSize: '1rem', fontFamily: 'Outfit' }}
-                                 />
+                        {showStudentActions && (
+                           <>
+                              {rooms.length > 0 && (
+                                 <div className="mb-3">
+                                    <label className="text-muted fw-bolder text-uppercase d-block mb-2" style={{ fontSize: '0.65rem', letterSpacing: '1px' }}>Select room</label>
+                                    <RoomPicker rooms={rooms} selectedId={selectedRoomId} onSelect={setSelectedRoomId} />
+                                 </div>
+                              )}
+                              <div style={{ borderRadius: 'var(--r-lg)', marginBottom: '1rem', padding: '0.85rem 1rem', border: '1px solid var(--border-subtle)', background: 'var(--bg-elevated)' }}>
+                                 <div className="pb-3 mb-3 border-bottom" style={{ borderColor: '#e2e8f0' }}>
+                                    <label className="text-muted fw-bolder text-uppercase d-block mb-2 ps-1" style={{ fontSize: '0.65rem', letterSpacing: '1px' }}>Lease start date</label>
+                                    <input
+                                       type="date"
+                                       className="bg-transparent border-0 text-main w-100 p-0 ps-1 fw-bold"
+                                       min={new Date().toISOString().split('T')[0]}
+                                       value={bookingForm.moveInDate}
+                                       onChange={e => setBookingForm(p => ({ ...p, moveInDate: e.target.value }))}
+                                       style={{ outline: 'none', boxShadow: 'none', fontSize: '1rem', fontFamily: 'Outfit' }}
+                                    />
+                                 </div>
+                                 <div className="pb-1">
+                                    <label className="text-muted fw-bolder text-uppercase d-block mb-2 ps-1" style={{ fontSize: '0.65rem', letterSpacing: '1px' }}>Lease length (months)</label>
+                                    <select
+                                       className="bg-transparent border-0 text-main w-100 p-0 ps-1 fw-bold form-select form-select-sm"
+                                       value={bookingForm.durationMonths}
+                                       onChange={e => setBookingForm(p => ({ ...p, durationMonths: Number(e.target.value) }))}
+                                       style={{ outline: 'none', boxShadow: 'none', fontSize: '1rem', fontFamily: 'Outfit', backgroundPosition: 'right 0 center' }}
+                                    >
+                                       {[3, 6, 9, 12, 18, 24].map(m => (
+                                          <option key={m} value={m}>{m} months</option>
+                                       ))}
+                                    </select>
+                                 </div>
                               </div>
-                              <div className="pb-1">
-                                 <label className="text-muted fw-bolder text-uppercase d-block mb-2 ps-1" style={{ fontSize: '0.65rem', letterSpacing: '1px' }}>Duration</label>
-                                 <select
-                                    className="bg-transparent border-0 text-dark w-100 p-0 ps-1 fw-bold form-select form-select-sm"
-                                    value={bookingForm.duration}
-                                    onChange={e => setBookingForm(p => ({ ...p, duration: e.target.value }))}
-                                    style={{ outline: 'none', boxShadow: 'none', fontSize: '1rem', fontFamily: 'Outfit', backgroundPosition: 'right 0 center' }}
-                                 >
-                                    <option value="12 Months">12 Months</option>
-                                    <option value="6 Months">6 Months</option>
-                                    <option value="3 Months">3 Months</option>
-                                    <option value="Flexible">Flexible</option>
-                                 </select>
-                              </div>
-                           </div>
+                           </>
                         )}
 
-                        {!isLandlord() && (
+                        {showStudentActions && (
                            <button
                               className="btn w-100 fw-bolder text-white py-3 rounded-pill mb-4 shadow"
                               style={{ background: 'linear-gradient(to right, var(--primary), var(--primary-dark))', fontSize: '1.1rem', letterSpacing: '0.5px', transition: 'transform 0.2s', border: 'none' }}
                               onMouseOver={e => e.currentTarget.style.transform = 'scale(1.02)'}
                               onMouseOut={e => e.currentTarget.style.transform = 'scale(1)'}
                               onClick={handleBooking}
-                              disabled={bookingLoading || property.status !== 'AVAILABLE'}
+                              disabled={bookingLoading || property.status === 'FULLY_BOOKED' || (rooms.length > 0 && (property.availableRoomCount || 0) < 1)}
                            >
                               {bookingLoading
                                  ? <><span className="spinner-border spinner-border-sm me-2" /> Processing...</>
-                                 : property.status !== 'AVAILABLE'
+                                 : property.status === 'FULLY_BOOKED' || (rooms.length > 0 && (property.availableRoomCount || 0) < 1)
                                     ? 'Currently Unavailable'
                                     : 'Request to Lease'}
                            </button>
@@ -651,13 +795,13 @@ export default function PropertyDetailPage() {
                                  {(property.landlordName || 'L').charAt(0)}
                               </div>
                               <div>
-                                 <div className="fw-bolder text-dark" style={{ fontFamily: 'Outfit', fontSize: '1.05rem' }}>Listed by {property.landlordName || 'Landlord'}</div>
+                                 <div className="fw-bolder text-main" style={{ fontFamily: 'Outfit', fontSize: '1.05rem' }}>Listed by {property.landlordName || 'Landlord'}</div>
                                  <div className="text-muted d-flex align-items-center gap-1" style={{ fontSize: '0.8rem', fontWeight: 600 }}>
                                     <i className="bi bi-shield-fill-check text-success" /> Verified Account
                                  </div>
                               </div>
                            </div>
-                           {!isLandlord() && (
+                           {showStudentActions && (
                               <button
                                  id="btn-message-landlord"
                                  className="btn btn-light rounded-circle shadow-sm border d-flex align-items-center justify-content-center p-0 hover-lift"
@@ -673,10 +817,10 @@ export default function PropertyDetailPage() {
 
                      {/* Out-of-card Actions */}
                      <div className="d-flex gap-3 justify-content-center">
-                        {!isLandlord() && (
+                        {showStudentActions && (
                            <button
-                              className="btn bg-white rounded-pill fw-bold py-3 flex-grow-1 border shadow-sm d-flex align-items-center justify-content-center gap-2 hover-lift"
-                              style={{ color: isSaved ? 'var(--danger)' : 'var(--text-main)', borderColor: isSaved ? '#fecaca' : 'var(--border-light)', transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)' }}
+                              className="btn rounded-pill fw-bold py-3 flex-grow-1 border shadow-sm d-flex align-items-center justify-content-center gap-2 hover-lift"
+                              style={{ background: 'var(--bg-surface)', color: isSaved ? 'var(--danger)' : 'var(--text-main)', borderColor: isSaved ? 'var(--danger)' : 'var(--border-light)', transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)' }}
                               onClick={handleSave}
                            >
                               <i className={`bi ${isSaved ? 'bi-heart-fill' : 'bi-heart'}`} style={{ color: isSaved ? 'var(--danger)' : 'var(--text-muted)' }} />
@@ -685,20 +829,31 @@ export default function PropertyDetailPage() {
                         )}
                         {isOwner && (
                            <button
-                              className="btn bg-white rounded-pill fw-bold py-3 flex-grow-1 border shadow-sm d-flex align-items-center justify-content-center gap-2 hover-lift"
-                              style={{ color: 'var(--primary)', borderColor: 'var(--primary-light)' }}
+                              className="btn rounded-pill fw-bold py-3 flex-grow-1 border shadow-sm d-flex align-items-center justify-content-center gap-2 hover-lift"
+                              style={{ background: 'var(--bg-surface)', color: 'var(--primary)', borderColor: 'var(--primary)' }}
                               onClick={() => navigate(`/landlord/properties/${property.id}/edit`)}
                            >
                               <i className="bi bi-pencil-square" /> Edit Listing
                            </button>
                         )}
-                        <button
-                           className="btn bg-white rounded-pill fw-bold py-3 flex-grow-1 border shadow-sm d-flex align-items-center justify-content-center gap-2 hover-lift"
-                           style={{ borderColor: 'var(--border-light)', color: 'var(--text-main)', transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)' }}
-                           onClick={handleShare}
-                        >
-                           <i className="bi bi-box-arrow-up text-muted" /> Share
-                        </button>
+                        {showStudentActions && (
+                           <button
+                              className="btn rounded-pill fw-bold py-3 flex-grow-1 border shadow-sm d-flex align-items-center justify-content-center gap-2 hover-lift"
+                              style={{ background: 'var(--bg-surface)', borderColor: 'var(--border-light)', color: 'var(--text-main)' }}
+                              onClick={handleShare}
+                           >
+                              <i className="bi bi-box-arrow-up text-muted" /> Share
+                           </button>
+                        )}
+                        {showStudentActions && user && !isOwner && (
+                           <button
+                              className="btn rounded-pill fw-bold py-3 flex-grow-1 border shadow-sm d-flex align-items-center justify-content-center gap-2"
+                              style={{ background: 'var(--bg-surface)', borderColor: 'var(--danger)', color: 'var(--danger)' }}
+                              onClick={() => setShowReport(true)}
+                           >
+                              <i className="bi bi-flag-fill" /> Report
+                           </button>
+                        )}
                      </div>
                   </div>
                </div>
@@ -706,8 +861,8 @@ export default function PropertyDetailPage() {
          </div>
 
          {/* ── SIMILAR PROPERTIES ── */}
-         <div className="bg-white border-top pb-5">
-            <SimilarProperties propertyId={id} type={property.type} city={property.city} />
+         <div style={{ background: 'var(--bg-surface)', borderTop: '1px solid var(--border-subtle)', paddingBottom: '3rem' }}>
+            <SimilarProperties propertyId={id} type={property.propertyType || property.type} city={property.city} />
          </div>
 
          {/* ── DM MESSAGE MODAL (Instagram-style) ── */}
@@ -804,28 +959,15 @@ export default function PropertyDetailPage() {
             </div>
          )}
 
-         {/* ── IMMERSIVE 360 MODAL ── */}
-         {show360Modal && (
-            <div className="modal-backdrop fixed-top w-100 h-100" style={{ background: 'rgba(5,9,20,0.98)', zIndex: 1050, display: 'flex', flexDirection: 'column', backdropFilter: 'blur(5px)' }}>
-               <div className="d-flex justify-content-between align-items-center p-4 p-md-5">
-                  <div className="text-white fw-bolder d-flex align-items-center gap-3" style={{ fontFamily: 'Outfit', fontSize: '1.5rem', letterSpacing: '-0.5px' }}>
-                     <div className="rounded-circle d-flex align-items-center justify-content-center" style={{ width: 44, height: 44, background: 'var(--primary)' }}>
-                        <i className="bi bi-badge-vr text-white" />
-                     </div>
-                     Virtual Walkthrough
-                  </div>
-                  <button className="btn btn-outline-light rounded-circle d-flex align-items-center justify-content-center hover-lift"
-                     style={{ width: 48, height: 48, border: '2px solid rgba(255,255,255,0.2)' }}
-                     onClick={() => setShow360Modal(false)}>
-                     <i className="bi bi-x-lg text-white fs-5" />
-                  </button>
-               </div>
-               <div className="flex-grow-1 position-relative px-md-5 pb-5 pt-2">
-                  <div className="w-100 h-100 rounded-4 overflow-hidden shadow-lg border" style={{ borderColor: 'rgba(255,255,255,0.1)' }}>
-                     <Viewer360 images={images360} />
-                  </div>
-               </div>
-            </div>
+         {/* ── IMMERSIVE 360 MODAL (portal-style fullscreen) ── */}
+         <Viewer360
+            images={images360}
+            isOpen={show360Modal}
+            onClose={() => setShow360Modal(false)}
+         />
+
+         {showReport && property && (
+            <ReportModal propertyId={property.id} propertyTitle={property.title} onClose={() => setShowReport(false)} />
          )}
       </div>
    )

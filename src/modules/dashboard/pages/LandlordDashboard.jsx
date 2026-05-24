@@ -1,356 +1,318 @@
 import React, { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { toast } from 'react-toastify'
+import { notifySuccess, notifyError, notifyInfo } from '@/shared/utils/toast'
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
 import api, { getFullImageUrl } from '@/api/axios'
 import { useAuth } from '@/modules/auth/context/AuthContext'
 
-// Analytics data is now generated dynamically inside the component
-
-// --- Custom Premium Tooltip for Recharts ---
-const CustomTooltip = ({ active, payload, label }) => {
-  if (active && payload && payload.length) {
-    return (
-      <div className="p-3 rounded-4 shadow-lg border" style={{ background: 'rgba(255, 255, 255, 0.95)', backdropFilter: 'blur(10px)', borderColor: 'var(--border-light)' }}>
-        <p className="fw-bold text-dark mb-2" style={{ fontFamily: 'Outfit' }}>{label}</p>
-        {payload.map((entry, index) => (
-          <div key={index} className="d-flex align-items-center gap-2 mb-1" style={{ fontSize: '0.9rem' }}>
-            <span className="rounded-circle" style={{ width: 10, height: 10, background: entry.color }}></span>
-            <span className="text-muted fw-medium">{entry.name}:</span>
-            <span className="fw-bold text-dark">{entry.value}</span>
-          </div>
-        ))}
-      </div>
-    )
-  }
-  return null
-}
-
 export default function LandlordDashboard() {
-  const { user } = useAuth()
-  const navigate = useNavigate()
-
+  const { user }   = useAuth()
+  const navigate   = useNavigate()
   const [properties, setProperties] = useState([])
-  const [requests, setRequests] = useState([])
-  const [loading, setLoading] = useState(true)
+  const [requests, setRequests]     = useState([])
+  const [analytics, setAnalytics]   = useState(null)
+  const [loading, setLoading]       = useState(true)
 
   useEffect(() => {
-    // Fetch properties and bookings independently so one failure doesn't hide the other
+    api.get('/analytics/landlord').then(r => setAnalytics(r.data.data)).catch(() => {})
     api.get('/landlord/properties')
-      .then(res => {
-        const d = res.data?.data
-        setProperties(Array.isArray(d) ? d : (d?.content || []))
-      })
-      .catch(err => {
-        console.error('Properties fetch failed:', err)
-        toast.error('Failed to load your properties')
-      })
-
+      .then(r => { const d = r.data?.data; setProperties(Array.isArray(d) ? d : (d?.content || [])) })
+      .catch(() => notifyError('Failed to load properties'))
     api.get('/bookings/landlord')
-      .then(res => {
-        const d = res.data?.data
-        setRequests(Array.isArray(d) ? d : (d?.content || []))
-      })
-      .catch(() => toast.error('Failed to load booking requests'))
+      .then(r => { const d = r.data?.data; setRequests(Array.isArray(d) ? d : (d?.content || [])) })
+      .catch(() => notifyError('Failed to load requests'))
       .finally(() => setLoading(false))
   }, [])
 
-  const handleDeleteProperty = async (e, id) => {
-    e.preventDefault()
-    e.stopPropagation()
-    if (window.confirm("Are you sure you want to completely delete this property listing? This action cannot be undone.")) {
-      try {
-        await api.delete(`/landlord/properties/${id}`)
-        setProperties(prev => prev.filter(p => p.id !== id))
-        toast.success("Property deleted successfully")
-      } catch (err) {
-        toast.error("Failed to delete property")
-      }
-    }
+  const handleDelete = async (e, id) => {
+    e.preventDefault(); e.stopPropagation()
+    if (!window.confirm('Delete this property? This cannot be undone.')) return
+    try {
+      await api.delete(`/landlord/properties/${id}`)
+      setProperties(prev => prev.filter(p => p.id !== id))
+      notifySuccess('Property deleted')
+    } catch { notifyError('Failed to delete property') }
   }
 
   const handleBookingAction = async (bookingId, action) => {
     const label = action === 'APPROVED' ? 'approve' : 'reject'
-    if (!window.confirm(`Are you sure you want to ${label} this booking request?`)) return
+    if (!window.confirm(`${label.charAt(0).toUpperCase() + label.slice(1)} this booking?`)) return
     try {
-      await api.put(`/bookings/${bookingId}/status`, { status: action })
-      setRequests(prev => prev.map(r => r.id === bookingId ? { ...r, status: action } : r))
-      toast.success(`Booking ${action === 'APPROVED' ? 'approved' : 'rejected'} successfully`)
-    } catch (err) {
-      toast.error(err.response?.data?.message || `Failed to ${label} booking`)
-    }
+      const res = await api.patch(`/bookings/${bookingId}/status`, null, { params: { status: action } })
+      const updated = res.data.data
+      setRequests(prev => prev.map(r => r.id === bookingId ? { ...r, ...updated, status: updated.status || updated.bookingStatus } : r))
+      notifySuccess(`Booking ${action === 'APPROVED' ? 'approved' : 'rejected'}`)
+    } catch (err) { notifyError(err.response?.data?.message || `Failed to ${label} booking`) }
   }
 
-  // Calculate dynamic KPIs
-  const totalRevenue = properties
-    .filter(p => p.status === 'RENTED')
-    .reduce((sum, p) => sum + Number(p.pricePerMonth), 0)
+  const totalRevenue  = analytics?.estimatedRevenue ?? properties.filter(p => p.status === 'RENTED' || p.status === 'OCCUPIED').reduce((s, p) => s + Number(p.pricePerMonth || 0), 0)
+  const activeLeases  = analytics?.totalBookings ?? requests.filter(r => r.status === 'CONFIRMED' || r.status === 'APPROVED').length
+  const pendingCount  = requests.filter(r => r.status === 'PENDING').length
+  const totalViews    = analytics?.totalViews ?? 0
 
-  const activeLeases = properties.filter(p => p.status === 'RENTED').length
-  const pendingRequests = requests.filter(r => r.status === 'PENDING').length
-
-  // --- Dynamic Chart Data Generation ---
-  // Calculates Lease Inquiries and Estimated Revenue dynamically over the past 5 months
   const chartData = React.useMemo(() => {
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-    const dataMap = months.map(name => ({ name, revenue: 0, inquiries: 0 }))
-    
+    const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
+    const map = months.map(name => ({ name, revenue: 0, inquiries: 0 }))
     const now = new Date()
-    
     requests.forEach(r => {
-       const d = new Date(r.createdAt || now.getTime())
-       const monthIndex = d.getMonth()
-       if (monthIndex >= 0 && monthIndex < 12) {
-          dataMap[monthIndex].inquiries += 1
-          
-          if (r.status === 'APPROVED') {
-             const prop = properties.find(p => p.id === r.propertyId)
-             dataMap[monthIndex].revenue += prop ? Number(prop.pricePerMonth) : 0
-          }
-       }
+      const d = new Date(r.createdAt || now); const mi = d.getMonth()
+      if (mi >= 0 && mi < 12) {
+        map[mi].inquiries += 1
+        if (r.status === 'APPROVED' || r.status === 'CONFIRMED') {
+          const prop = properties.find(p => p.id === r.propertyId)
+          map[mi].revenue += prop ? Number(prop.pricePerMonth || 0) : 0
+        }
+      }
     })
-    
-    let startIndex = now.getMonth() - 4 // Last 5 months
-    if (startIndex < 0) startIndex = 0
-    return dataMap.slice(startIndex, now.getMonth() + 1)
+    let start = now.getMonth() - 4; if (start < 0) start = 0
+    return map.slice(start, now.getMonth() + 1)
   }, [requests, properties])
 
-  if (loading) return (
-    <div className="spinner-overlay" style={{ background: 'var(--bg-main)' }}>
-      <div className="spinner-border" style={{ color: 'var(--primary)', width: '3rem', height: '3rem' }} />
-    </div>
-  )
+  const statusCfg = {
+    PENDING:   { bg: 'var(--warning-light)', color: 'var(--amber)',   icon: 'bi-clock-history',    label: 'Pending' },
+    APPROVED:  { bg: 'var(--success-light)', color: 'var(--success)', icon: 'bi-check-circle-fill', label: 'Approved' },
+    CONFIRMED: { bg: 'var(--success-light)', color: 'var(--success)', icon: 'bi-check-circle-fill', label: 'Confirmed' },
+    REJECTED:  { bg: 'var(--danger-light)',  color: 'var(--danger)',  icon: 'bi-x-circle-fill',    label: 'Rejected' },
+    CANCELLED: { bg: 'var(--danger-light)',  color: 'var(--danger)',  icon: 'bi-x-circle-fill',    label: 'Cancelled' },
+  }
+
+  const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening' }
+
+  if (loading) return <div className="spinner-overlay"><div className="spinner-rh" /></div>
 
   return (
-    <div className="container py-5">
+    <div style={{ background: 'var(--bg-main)', minHeight: 'calc(100vh - 65px)', paddingBottom: '3rem' }}>
       {/* ── HEADER ── */}
-      <div className="d-flex flex-column flex-md-row justify-content-between align-items-md-end mb-5">
-        <div>
-          <h2 className="fw-bolder text-dark mb-1" style={{ fontFamily: 'Outfit', letterSpacing: '-0.5px' }}>
-            Welcome back, {user?.fullName?.split(' ')[0] || 'Landlord'}
-          </h2>
-          <p className="text-muted mb-0">Here is what's happening with your properties today.</p>
-        </div>
-        <div className="mt-3 mt-md-0">
-          <Link to="/landlord/properties/new" className="btn btn-primary rounded-pill px-4 py-2 shadow-sm fw-bold d-flex align-items-center gap-2 hover-lift">
-            <i className="bi bi-plus-lg"></i> Add New Listing
-          </Link>
-        </div>
-      </div>
-
-      {/* ── KPI CARDS ── */}
-      <div className="row g-4 mb-5">
-        {[
-          { title: 'Total Properties', value: properties.length, icon: 'bi-buildings', color: 'var(--primary)', bg: 'var(--primary-light)' },
-          { title: 'Active Leases', value: activeLeases, icon: 'bi-key', color: '#059669', bg: '#d1fae5' },
-          { title: 'Pending Requests', value: pendingRequests, icon: 'bi-bell', color: '#d97706', bg: '#fef3c7' },
-          { title: 'Est. Monthly Revenue', value: `Rs. ${totalRevenue.toLocaleString()}`, icon: 'bi-wallet2', color: '#4f46e5', bg: '#e0e7ff' },
-        ].map((kpi, idx) => (
-          <div className="col-sm-6 col-xl-3" key={idx}>
-            <div className="card border-0 p-4 shadow-sm h-100 hover-lift" style={{ borderRadius: 'var(--radius-xl)', background: 'var(--bg-surface)' }}>
-              <div className="d-flex align-items-center gap-3 mb-3">
-                <div className="rounded-circle d-flex align-items-center justify-content-center" style={{ width: 48, height: 48, background: kpi.bg, color: kpi.color }}>
-                  <i className={`bi ${kpi.icon} fs-5`}></i>
-                </div>
-                <div className="text-muted fw-bold text-uppercase" style={{ fontSize: '0.75rem', letterSpacing: '0.5px' }}>{kpi.title}</div>
+      <div style={{ background: 'linear-gradient(135deg, #0d1b3e, var(--bg-base))', padding: '2.5rem 0', marginBottom: '2rem', borderBottom: '1px solid rgba(99,102,241,0.15)' }}>
+        <div className="container">
+          <div className="d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+              <div style={{ fontFamily: 'Outfit', fontSize: '0.78rem', fontWeight: 700, color: 'rgba(255,255,255,0.45)', textTransform: 'uppercase', letterSpacing: '1.5px', marginBottom: '0.5rem' }}>
+                Landlord Dashboard
               </div>
-              <h3 className="fw-bolder mb-0" style={{ fontFamily: 'Outfit', color: 'var(--secondary)' }}>{kpi.value}</h3>
+              <h1 style={{ fontFamily: 'Outfit', fontWeight: 800, fontSize: 'clamp(1.75rem, 4vw, 2.5rem)', color: 'white', margin: 0, letterSpacing: '-0.5px' }}>
+                {greeting()}, {user?.fullName?.split(' ')[0] || 'Landlord'} 
+              </h1>
+              <p style={{ color: 'rgba(255,255,255,0.5)', marginTop: '0.5rem', fontSize: '0.95rem', margin: '0.5rem 0 0' }}>
+                {pendingCount > 0 ? `${pendingCount} booking request${pendingCount !== 1 ? 's' : ''} need${pendingCount === 1 ? 's' : ''} your response` : 'No pending requests right now'}
+              </p>
             </div>
+            <Link to="/landlord/properties/new" className="btn-rh btn-rh-primary" id="dash-add-property">
+              <i className="bi bi-plus-lg me-2" />Add Listing
+            </Link>
           </div>
-        ))}
-      </div>
-
-      {/* ── ANALYTICS CHART ── */}
-      <div className="card border-0 p-4 p-md-5 shadow-sm mb-5" style={{ borderRadius: 'var(--radius-xl)', background: 'var(--bg-surface)' }}>
-        <h4 className="fw-bolder mb-4" style={{ fontFamily: 'Outfit' }}>Performance Overview</h4>
-        <div style={{ width: '100%', height: 350 }}>
-          <ResponsiveContainer>
-            <AreaChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-              <defs>
-                <linearGradient id="colorRevenue" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="var(--primary)" stopOpacity={0.3} />
-                  <stop offset="95%" stopColor="var(--primary)" stopOpacity={0} />
-                </linearGradient>
-                <linearGradient id="colorInquiries" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#10B981" stopOpacity={0.3} />
-                  <stop offset="95%" stopColor="#10B981" stopOpacity={0} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border-light)" />
-              <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: 'var(--text-muted)', fontSize: 12 }} dy={10} />
-              <YAxis axisLine={false} tickLine={false} tick={{ fill: 'var(--text-muted)', fontSize: 12 }} />
-              <Tooltip content={<CustomTooltip />} />
-              <Area type="monotone" dataKey="revenue" name="Est. Revenue (Rs.)" stroke="var(--primary)" strokeWidth={3} fillOpacity={1} fill="url(#colorRevenue)" />
-              <Area type="monotone" dataKey="inquiries" name="Lease Inquiries" stroke="#10B981" strokeWidth={3} fillOpacity={1} fill="url(#colorInquiries)" />
-            </AreaChart>
-          </ResponsiveContainer>
         </div>
       </div>
 
-      {/* ── MY PROPERTIES LIST ── */}
-      <div className="d-flex justify-content-between align-items-center mb-4">
-        <h4 className="fw-bolder mb-0" style={{ fontFamily: 'Outfit' }}>My Properties</h4>
-      </div>
-
-      {properties.length === 0 ? (
-        <div className="text-center py-5 rounded-4 border border-dashed" style={{ borderColor: 'var(--border-light)', background: 'rgba(0,0,0,0.01)' }}>
-          <i className="bi bi-houses text-muted d-block mb-3" style={{ fontSize: '3rem' }}></i>
-          <h5 className="fw-bold">No properties listed yet</h5>
-          <p className="text-muted mb-4">Start reaching students by adding your first property.</p>
-          <Link to="/landlord/properties/new" className="btn btn-primary rounded-pill px-4 py-2">
-            Add Property
-          </Link>
-        </div>
-      ) : (
-        <div className="row g-4">
-          {properties.map(p => (
-            <div className="col-md-6 col-lg-4" key={p.id}>
-              <div className="card border-0 shadow-sm overflow-hidden h-100 hover-lift position-relative group" style={{ borderRadius: 'var(--radius-xl)' }}>
-
-                {/* Actions Dropdown */}
-                <div className="position-absolute top-0 end-0 p-3 z-3">
-                  <div className="dropdown">
-                    <button className="btn btn-light rounded-circle shadow-sm p-0 d-flex align-items-center justify-content-center" style={{ width: 36, height: 36, opacity: 0.9 }} data-bs-toggle="dropdown">
-                      <i className="bi bi-three-dots-vertical"></i>
-                    </button>
-                    <ul className="dropdown-menu dropdown-menu-end shadow border-0 rounded-3">
-                      <li><Link className="dropdown-item py-2 fw-medium" to={`/properties/${p.id}`}><i className="bi bi-eye me-2 text-primary"></i> View Public Page</Link></li>
-                      <li><Link className="dropdown-item py-2 fw-medium" to={`/landlord/properties/${p.id}/edit`}><i className="bi bi-pencil-square me-2 text-warning"></i> Edit Listing</Link></li>
-                      <li><hr className="dropdown-divider" /></li>
-                      <li><button className="dropdown-item py-2 fw-medium text-danger" onClick={(e) => handleDeleteProperty(e, p.id)}><i className="bi bi-trash me-2"></i> Delete</button></li>
-                    </ul>
-                  </div>
-                </div>
-
-                {/* Image */}
-                <div className="position-relative" style={{ height: 220 }}>
-                <img src={getFullImageUrl(p.images?.[0]?.imageUrl, 'https://placehold.co/600x400?text=No+Photo')} className="w-100 h-100 object-fit-cover" alt={p.title} />
-                  <div className="position-absolute w-100 h-100 top-0 start-0" style={{ background: 'linear-gradient(to top, rgba(15,23,42,0.8), transparent)' }}></div>
-
-                  <div className="position-absolute bottom-0 start-0 w-100 p-4">
-                    <span className="badge bg-white text-dark rounded-pill px-3 py-2 mb-2 fw-bold" style={{ fontSize: '0.7rem', letterSpacing: '0.5px' }}>
-                      <span className={`badge-glow me-2 rounded-circle d-inline-block ${p.status === 'AVAILABLE' ? 'bg-success' : 'bg-warning'}`} style={{ width: 6, height: 6 }}></span>
-                      {p.status}
-                    </span>
-                    <div className="d-flex justify-content-between align-items-end">
-                      <div>
-                        <h4 className="text-white fw-bolder mb-1 text-truncate" style={{ fontFamily: 'Outfit', maxWidth: '200px' }}>{p.title}</h4>
-                        <p className="text-white-50 small mb-0 d-flex align-items-center gap-1 fw-bold">
-                          <i className="bi bi-geo-alt-fill text-primary" /> {p.city}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Bottom Strip */}
-                <div className="p-4 bg-white d-flex justify-content-between align-items-center">
-                  <div>
-                    <div className="text-muted small text-uppercase mb-1 fw-bold" style={{ fontSize: '0.7rem', letterSpacing: '0.5px' }}>Monthly Rent</div>
-                    <h5 className="fw-bolder mb-0" style={{ fontFamily: 'Outfit', color: 'var(--primary)' }}>
-                      Rs. {Number(p.pricePerMonth).toLocaleString()}
-                    </h5>
-                  </div>
-                  <Link to={`/landlord/properties/${p.id}/edit`} className="btn btn-outline-primary rounded-circle p-0 d-flex align-items-center justify-content-center" style={{ width: 40, height: 40 }}>
-                    <i className="bi bi-pencil"></i>
-                  </Link>
-                </div>
+      <div className="container">
+        {/* ── KPI CARDS ── */}
+        <div className="row g-4 mb-5">
+          {[
+            { label: 'Total Properties', value: analytics?.totalProperties ?? properties.length, icon: 'bi-buildings-fill',   variant: 'primary', id: 'kpi-props' },
+            { label: 'Total Views',      value: totalViews,                                      icon: 'bi-eye-fill',          variant: 'accent',  id: 'kpi-views' },
+            { label: 'Pending Requests', value: pendingCount,                                    icon: 'bi-bell-fill',         variant: 'warning', id: 'kpi-pend'  },
+            { label: 'Est. Revenue',     value: `Rs. ${Number(totalRevenue).toLocaleString()}`,  icon: 'bi-wallet2',           variant: 'success', id: 'kpi-rev'   },
+          ].map(s => (
+            <div className="col-6 col-lg-3" key={s.label}>
+              <div className={`stat-card stat-card-${s.variant}`} id={s.id}>
+                <div className="stat-icon"><i className={`bi ${s.icon}`} /></div>
+                <div className="stat-value" style={{ fontSize: typeof s.value === 'string' && s.value.length > 10 ? '1.4rem' : undefined }}>{s.value}</div>
+                <div className="stat-label">{s.label}</div>
               </div>
             </div>
           ))}
         </div>
-      )}
 
-      {/* ── BOOKING REQUESTS ── */}
-      <div className="mt-5">
-        <div className="d-flex justify-content-between align-items-center mb-4">
-          <div>
-            <h4 className="fw-bolder mb-1" style={{ fontFamily: 'Outfit' }}>Booking Requests</h4>
-            <p className="text-muted mb-0 small">Review and respond to student lease applications</p>
+        {/* ── CHART ── */}
+        <div className="chart-container mb-5" id="dash-revenue-chart">
+          <h4 style={{ fontFamily: 'Outfit', fontWeight: 700, color: 'var(--text-main)', marginBottom: '0.25rem' }}>Performance Overview</h4>
+          <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginBottom: '1.5rem' }}>Booking inquiries & estimated revenue over recent months</p>
+          <div style={{ height: 300 }}>
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={chartData} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="revGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="var(--primary)" stopOpacity={0.3} />
+                    <stop offset="95%" stopColor="var(--primary)" stopOpacity={0} />
+                  </linearGradient>
+                  <linearGradient id="inqGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="var(--success)" stopOpacity={0.3} />
+                    <stop offset="95%" stopColor="var(--success)" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border-subtle)" />
+                <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: 'var(--text-muted)', fontSize: 12 }} dy={10} />
+                <YAxis axisLine={false} tickLine={false} tick={{ fill: 'var(--text-muted)', fontSize: 12 }} />
+                <Tooltip contentStyle={{ backgroundColor: 'var(--bg-elevated)', border: '1px solid var(--border-light)', borderRadius: 12, boxShadow: 'var(--shadow-lg)', fontFamily: 'Outfit', color: 'var(--text-main)' }} />
+                <Area type="monotone" dataKey="revenue" name="Est. Revenue (Rs.)" stroke="var(--primary)" strokeWidth={2.5} fillOpacity={1} fill="url(#revGrad)" />
+                <Area type="monotone" dataKey="inquiries" name="Inquiries" stroke="var(--success)" strokeWidth={2.5} fillOpacity={1} fill="url(#inqGrad)" />
+              </AreaChart>
+            </ResponsiveContainer>
           </div>
-          {requests.filter(r => r.status === 'PENDING').length > 0 && (
-            <span className="badge rounded-pill px-3 py-2 fw-bold" style={{ background: '#fef3c7', color: '#d97706', fontSize: '0.8rem' }}>
-              {requests.filter(r => r.status === 'PENDING').length} pending
-            </span>
-          )}
         </div>
 
-        {requests.length === 0 ? (
-          <div className="text-center py-5 rounded-4 border border-dashed" style={{ borderColor: 'var(--border-light)', background: 'rgba(0,0,0,0.01)' }}>
-            <i className="bi bi-inbox text-muted d-block mb-3" style={{ fontSize: '3rem' }} />
-            <h5 className="fw-bold">No booking requests yet</h5>
-            <p className="text-muted mb-0">Students who request your listings will appear here.</p>
+        {/* ── MY PROPERTIES ── */}
+        <div className="d-flex justify-content-between align-items-center mb-4" id="dash-properties">
+          <div>
+            <span className="section-label">Listings</span>
+            <h3 style={{ fontFamily: 'Outfit', fontWeight: 700, color: 'var(--text-main)', margin: 0 }}>My Properties</h3>
+          </div>
+          <Link to="/landlord/properties/new" className="btn-rh btn-rh-outline" style={{ padding: '0.5rem 1.1rem', fontSize: '0.85rem' }} id="add-prop-btn">
+            <i className="bi bi-plus-lg me-1" />Add New
+          </Link>
+        </div>
+
+        {properties.length === 0 ? (
+          <div className="panel text-center py-5 mb-5">
+            <i className="bi bi-houses d-block mb-3" style={{ fontSize: '2.5rem', color: 'var(--border-medium)' }} />
+            <h5 style={{ fontFamily: 'Outfit', fontWeight: 700, color: 'var(--text-main)' }}>No properties listed yet</h5>
+            <p style={{ color: 'var(--text-muted)', marginBottom: '1.5rem', fontSize: '0.9rem' }}>Add your first property and start attracting students.</p>
+            <Link to="/landlord/properties/new" className="btn-rh btn-rh-primary" id="add-prop-empty">Add Property</Link>
           </div>
         ) : (
-          <div className="d-flex flex-column gap-3">
-            {requests.map(r => {
-              const statusConfig = {
-                PENDING:  { bg: '#fef3c7', color: '#d97706', icon: 'bi-clock-history', label: 'Pending' },
-                APPROVED: { bg: '#d1fae5', color: '#059669', icon: 'bi-check-circle-fill', label: 'Approved' },
-                REJECTED: { bg: '#fee2e2', color: '#dc2626', icon: 'bi-x-circle-fill', label: 'Rejected' },
-              }
-              const s = statusConfig[r.status] || statusConfig.PENDING
+          <div className="row g-4 mb-5">
+            {properties.map(p => {
+              const img = p.images?.[0]?.imageUrl
+              const rejected = p.adminRejected
+              const statusColor = rejected
+                ? 'var(--danger)'
+                : p.status === 'AVAILABLE'
+                  ? 'var(--success)'
+                  : p.status === 'OCCUPIED' || p.status === 'RENTED'
+                    ? 'var(--amber)'
+                    : 'var(--text-muted)'
+              const statusLabel = rejected ? 'REJECTED' : p.status
               return (
-                <div key={r.id} className="card border-0 shadow-sm p-4 hover-lift" style={{ borderRadius: 'var(--radius-xl)', background: 'var(--bg-surface)', borderLeft: `4px solid ${s.color}` }}>
-                  <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
-                    <div className="d-flex align-items-center gap-3">
-                      <div className="rounded-circle text-white d-flex align-items-center justify-content-center fw-bold shadow-sm overflow-hidden"
-                        style={{ width: 46, height: 46, fontSize: '1.1rem', background: 'linear-gradient(135deg, var(--primary), var(--accent))', flexShrink: 0 }}>
-                        {r.studentImage ? <img src={getFullImageUrl(r.studentImage)} className="w-100 h-100 object-fit-cover" /> : (r.studentName || 'S').charAt(0)}
-                      </div>
-                      <div>
-                        <div className="fw-bolder" style={{ fontFamily: 'Outfit', fontSize: '1rem', color: 'var(--secondary)' }}>
-                          {r.studentName || 'Student'}
+                <div className="col-md-6 col-lg-4" key={p.id}>
+                  <div style={{ background: 'var(--bg-surface)', borderRadius: 'var(--r-xl)', border: '1px solid var(--border-subtle)', overflow: 'hidden', transition: 'var(--t-normal)' }}
+                    onMouseOver={e => { e.currentTarget.style.borderColor = 'var(--border-medium)'; e.currentTarget.style.transform = 'translateY(-4px)'; e.currentTarget.style.boxShadow = 'var(--shadow-lg)' }}
+                    onMouseOut={e => { e.currentTarget.style.borderColor = 'var(--border-subtle)'; e.currentTarget.style.transform = ''; e.currentTarget.style.boxShadow = '' }}
+                    id={`prop-card-${p.id}`}
+                  >
+                    <div style={{ position: 'relative', height: 200, overflow: 'hidden' }}>
+                      <img
+                        src={getFullImageUrl(img) || 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?w=600&q=60'}
+                        alt={p.title}
+                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                        onError={e => { e.target.src = 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?w=600&q=60' }}
+                      />
+                      <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to top, rgba(0,0,0,0.7) 0%, transparent 50%)' }} />
+                      {/* 3-dot dropdown */}
+                      <div className="position-absolute" style={{ top: 10, right: 10 }}>
+                        <div className="dropdown">
+                          <button className="d-flex align-items-center justify-content-center border-0 rounded-circle" style={{ width: 34, height: 34, background: 'rgba(0,0,0,0.5)', color: 'white', cursor: 'pointer', backdropFilter: 'blur(4px)' }} data-bs-toggle="dropdown">
+                            <i className="bi bi-three-dots-vertical" style={{ fontSize: '0.85rem' }} />
+                          </button>
+                          <ul className="dropdown-menu dropdown-menu-end">
+                            <li><Link className="dropdown-item d-flex gap-2 align-items-center" to={`/properties/${p.id}`} id={`prop-view-${p.id}`}><i className="bi bi-eye" style={{ color: 'var(--primary)' }} />View Public Page</Link></li>
+                            <li><Link className="dropdown-item d-flex gap-2 align-items-center" to={`/landlord/properties/${p.id}/edit`} id={`prop-edit-${p.id}`}><i className="bi bi-pencil-square" style={{ color: 'var(--amber)' }} />Edit Listing</Link></li>
+                            <li><hr style={{ margin: '0.4rem 0', borderColor: 'var(--border-subtle)' }} /></li>
+                            <li><button className="dropdown-item text-danger d-flex gap-2 align-items-center" onClick={e => handleDelete(e, p.id)} id={`prop-del-${p.id}`}><i className="bi bi-trash" />Delete</button></li>
+                          </ul>
                         </div>
-                        <div className="text-muted" style={{ fontSize: '0.83rem' }}>
-                          <i className="bi bi-building me-1" style={{ color: 'var(--primary)' }} />
-                          {r.propertyTitle || `Property #${r.propertyId}`}
-                          {r.moveInDate && (
-                            <span className="ms-2">
-                              <i className="bi bi-calendar3 me-1" />
-                              Move-in: {new Date(r.moveInDate).toLocaleDateString()}
-                            </span>
-                          )}
+                      </div>
+                      {/* Bottom overlay */}
+                      <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, padding: '1rem' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', marginBottom: '0.25rem' }}>
+                          <span style={{ width: 7, height: 7, borderRadius: '50%', background: statusColor, display: 'inline-block' }} />
+                          <span style={{ fontSize: '0.7rem', color: 'rgba(255,255,255,0.7)', fontWeight: 600 }}>{statusLabel}</span>
+                        </div>
+                        <div style={{ fontFamily: 'Outfit', fontWeight: 700, fontSize: '1rem', color: 'white', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.title}</div>
+                        <div style={{ fontSize: '0.8rem', color: 'rgba(255,255,255,0.55)', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+                          <i className="bi bi-geo-alt-fill" style={{ color: 'var(--primary)' }} />{p.city}
                         </div>
                       </div>
                     </div>
-                    <div className="d-flex align-items-center gap-2 flex-wrap">
-                      <span className="badge rounded-pill px-3 py-2 fw-bold d-flex align-items-center gap-1" style={{ background: s.bg, color: s.color, fontSize: '0.8rem' }}>
-                        <i className={`bi ${s.icon}`} /> {s.label}
-                      </span>
-                      {r.status === 'PENDING' && (
-                        <>
-                          <button
-                            className="btn btn-sm fw-bold rounded-pill px-3 d-flex align-items-center gap-1"
-                            style={{ background: '#d1fae5', color: '#059669', border: 'none' }}
-                            onClick={() => handleBookingAction(r.id, 'APPROVED')}
-                          >
-                            <i className="bi bi-check-lg" /> Accept
-                          </button>
-                          <button
-                            className="btn btn-sm fw-bold rounded-pill px-3 d-flex align-items-center gap-1"
-                            style={{ background: '#fee2e2', color: '#dc2626', border: 'none' }}
-                            onClick={() => handleBookingAction(r.id, 'REJECTED')}
-                          >
-                            <i className="bi bi-x-lg" /> Reject
-                          </button>
-                        </>
-                      )}
+                    {rejected && (
+                      <div className="px-3 py-2" style={{ background: 'var(--danger-light)', borderTop: '1px solid rgba(239,68,68,0.2)', fontSize: '0.82rem', color: 'var(--danger)' }}>
+                        <i className="bi bi-x-octagon-fill me-1" />
+                        <strong>Rejected by RentHub moderation.</strong>
+                        {p.adminRejectionNote ? ` ${p.adminRejectionNote}` : ' Contact support to appeal.'}
+                      </div>
+                    )}
+                    <div style={{ padding: '1rem 1.25rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <div>
+                        <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.8px', fontWeight: 700 }}>Monthly Rent</div>
+                        <div style={{ fontFamily: 'Outfit', fontWeight: 800, fontSize: '1.25rem', color: 'var(--primary)' }}>Rs. {Number(p.pricePerMonth).toLocaleString()}</div>
+                      </div>
+                      <Link to={`/landlord/properties/${p.id}/edit`} className="btn-rh btn-rh-outline" style={{ padding: '0.4rem 0.9rem', fontSize: '0.8rem' }}>
+                        <i className="bi bi-pencil" />
+                      </Link>
                     </div>
                   </div>
-                  {r.message && (
-                    <div className="mt-3 pt-3 border-top" style={{ borderColor: 'var(--border-light)' }}>
-                      <div className="text-muted" style={{ fontSize: '0.88rem' }}>
-                        <i className="bi bi-chat-left-quote me-2 text-primary" />
-                        {r.message}
-                      </div>
-                    </div>
-                  )}
                 </div>
               )
             })}
           </div>
         )}
+
+        {/* ── BOOKING REQUESTS ── */}
+        <div id="dash-booking-requests">
+          <div className="d-flex justify-content-between align-items-end mb-4">
+            <div>
+              <span className="section-label">Applications</span>
+              <h3 style={{ fontFamily: 'Outfit', fontWeight: 700, color: 'var(--text-main)', margin: 0 }}>Booking Requests</h3>
+            </div>
+            {pendingCount > 0 && (
+              <span className="badge-rh badge-rh-warning" style={{ fontSize: '0.8rem', padding: '0.4rem 0.9rem' }}>{pendingCount} pending</span>
+            )}
+          </div>
+
+          {requests.length === 0 ? (
+            <div className="panel text-center py-5">
+              <i className="bi bi-inbox d-block mb-3" style={{ fontSize: '2.5rem', color: 'var(--border-medium)' }} />
+              <h5 style={{ fontFamily: 'Outfit', fontWeight: 700, color: 'var(--text-main)' }}>No requests yet</h5>
+              <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>Students who apply for your listings will appear here.</p>
+            </div>
+          ) : (
+            <div className="d-flex flex-column gap-3">
+              {requests.map(r => {
+                const s = statusCfg[r.status] || statusCfg.PENDING
+                return (
+                  <div key={r.id} className="panel" style={{ padding: '1.25rem 1.5rem', borderLeft: `3px solid ${s.color}` }} id={`req-${r.id}`}>
+                    <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
+                      <div className="d-flex align-items-center gap-3">
+                        <div style={{ width: 46, height: 46, borderRadius: '50%', background: 'linear-gradient(135deg, var(--primary), var(--accent))', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white', fontFamily: 'Outfit', fontWeight: 700, fontSize: '1rem', overflow: 'hidden', flexShrink: 0 }}>
+                          {r.studentImage ? <img src={getFullImageUrl(r.studentImage)} style={{ width: '100%', height: '100%', objectFit: 'cover' }} alt="Student" /> : (r.studentName || 'S').charAt(0)}
+                        </div>
+                        <div>
+                          <div style={{ fontFamily: 'Outfit', fontWeight: 700, color: 'var(--text-main)', fontSize: '0.95rem' }}>{r.studentName || 'Student'}</div>
+                          <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)', display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+                            <span><i className="bi bi-building me-1" style={{ color: 'var(--primary)' }} />{r.propertyTitle || `Property #${r.propertyId}`}</span>
+                            {r.moveInDate && <span><i className="bi bi-calendar3 me-1" />Move-in: {new Date(r.moveInDate).toLocaleDateString()}</span>}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="d-flex align-items-center gap-2 flex-wrap">
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.73rem', fontWeight: 700, padding: '0.3rem 0.8rem', borderRadius: 'var(--r-pill)', background: s.bg, color: s.color, textTransform: 'uppercase' }}>
+                          <i className={`bi ${s.icon}`} />{s.label}
+                        </span>
+                        {r.status === 'PENDING' && (
+                          <>
+                            <button className="btn-rh btn-rh-success" style={{ padding: '0.35rem 0.9rem', fontSize: '0.82rem' }} onClick={() => handleBookingAction(r.id, 'APPROVED')} id={`approve-${r.id}`}>
+                              <i className="bi bi-check-lg me-1" />Accept
+                            </button>
+                            <button className="btn-rh btn-rh-danger" style={{ padding: '0.35rem 0.9rem', fontSize: '0.82rem' }} onClick={() => handleBookingAction(r.id, 'REJECTED')} id={`reject-${r.id}`}>
+                              <i className="bi bi-x-lg me-1" />Reject
+                            </button>
+                          </>
+                        )}
+                        <button className="btn-rh btn-rh-ghost" style={{ padding: '0.35rem 0.8rem', fontSize: '0.8rem', color: 'var(--accent)' }} onClick={() => navigate('/messages')} id={`msg-${r.id}`}>
+                          <i className="bi bi-chat-dots me-1" />Message
+                        </button>
+                      </div>
+                    </div>
+                    {r.message && (
+                      <div style={{ marginTop: '0.75rem', paddingTop: '0.75rem', borderTop: '1px solid var(--border-subtle)', fontSize: '0.85rem', color: 'var(--text-sub)', fontStyle: 'italic' }}>
+                        <i className="bi bi-chat-left-quote me-2" style={{ color: 'var(--primary)' }} />"{r.message}"
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   )

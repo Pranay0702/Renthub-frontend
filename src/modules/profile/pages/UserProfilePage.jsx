@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { toast } from 'react-toastify'
+import { notifySuccess, notifyError, notifyInfo } from '@/shared/utils/toast'
 import api, { getFullImageUrl } from '@/api/axios'
 
 export default function UserProfilePage() {
@@ -13,7 +13,7 @@ export default function UserProfilePage() {
     api.get(`/users/${userId}/profile`)
       .then(res => setProfile(res.data.data))
       .catch(() => {
-        toast.error('Could not load user profile')
+        notifyError('Could not load user profile')
         navigate(-1)
       })
       .finally(() => setLoading(false))

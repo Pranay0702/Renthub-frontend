@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useMemo } from 'react'
-import { toast } from 'react-toastify'
+import { notifySuccess, notifyError, notifyInfo } from '@/shared/utils/toast'
 import { useNavigate } from 'react-router-dom'
 import api, { getFullImageUrl } from '@/api/axios'
 import QuickViewPanel from '../components/QuickViewPanel'
+import BookingActions from '../components/BookingActions'
+import TenancyNoticeModal from '@/shared/components/TenancyNoticeModal'
 
 // ── helpers ─────────────────────────────────────────────────────
 const startOfWeek = () => {
@@ -11,8 +13,8 @@ const startOfWeek = () => {
 const startOfMonth = () => {
   const d = new Date(); d.setDate(1); d.setHours(0, 0, 0, 0); return d
 }
-const statusBadge = s => ({ APPROVED: 'success', PENDING: 'warning', REJECTED: 'danger', CANCELLED: 'secondary' }[s] || 'secondary')
-const statusBorder = s => ({ APPROVED: '#059669', PENDING: '#d97706', REJECTED: '#dc2626', CANCELLED: '#94a3b8' }[s] || '#94a3b8')
+const statusBadge = s => ({ APPROVED: 'success', CONFIRMED: 'success', PENDING: 'warning', REJECTED: 'danger', CANCELLED: 'secondary' }[s] || 'secondary')
+const statusBorder = s => ({ APPROVED: '#059669', CONFIRMED: '#059669', PENDING: '#d97706', REJECTED: '#dc2626', CANCELLED: '#94a3b8' }[s] || '#94a3b8')
 
 export default function BookingsPage({ landlord }) {
   const [bookings, setBookings] = useState([])
@@ -23,6 +25,7 @@ export default function BookingsPage({ landlord }) {
 
   // QuickView panel
   const [quickViewBooking, setQuickViewBooking] = useState(null)
+  const [noticeBooking, setNoticeBooking] = useState(null)
 
   // Filters
   const [period, setPeriod] = useState('week')
@@ -39,11 +42,16 @@ export default function BookingsPage({ landlord }) {
   const [currentPage, setCurrentPage] = useState(1)
   const pageSize = 5
 
-  useEffect(() => {
-    api.get(landlord ? '/bookings/landlord' : '/bookings/my')
+  const reloadBookings = () => {
+    return api.get(landlord ? '/bookings/landlord' : '/bookings/my')
       .then(res => setBookings(res.data.data || []))
-      .catch(() => toast.error('Failed to load bookings'))
+      .catch(() => notifyError('Failed to load bookings'))
       .finally(() => setLoading(false))
+  }
+
+  useEffect(() => {
+    setLoading(true)
+    reloadBookings()
   }, [landlord])
 
   // ── Filtered ────────────────────────────────────────────────
@@ -81,9 +89,9 @@ export default function BookingsPage({ landlord }) {
     try {
       const res = await api.patch(`/bookings/${id}/status`, null, { params: { status } })
       setBookings(prev => prev.map(b => b.id === id ? res.data.data : b))
-      toast.success(`Booking ${status.toLowerCase()}`)
+      notifySuccess(`Booking ${status.toLowerCase()}`)
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Action failed')
+      notifyError(err.response?.data?.message || 'Action failed')
     } finally { setUpdatingId(null) }
   }
 
@@ -94,9 +102,9 @@ export default function BookingsPage({ landlord }) {
     try {
       const res = await api.patch(`/bookings/${id}/cancel`)
       setBookings(prev => prev.map(b => b.id === id ? res.data.data : b))
-      toast.success('Cancelled')
+      notifySuccess('Cancelled')
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Cancel failed')
+      notifyError(err.response?.data?.message || 'Cancel failed')
     } finally { setUpdatingId(null) }
   }
 
@@ -115,12 +123,12 @@ export default function BookingsPage({ landlord }) {
         setBookings(prev => prev.map(b => b.id === id ? res.data.data : b))
       } catch { }
     }
-    setSelected(new Set()); toast.success('Bulk approval complete')
+    setSelected(new Set()); notifySuccess('Bulk approval complete')
   }
 
   const clearFilters = () => { setPeriod('week'); setStatusFilter('ALL'); setNameFilter(''); setDateFrom(''); setDateTo('') }
 
-  const statuses = ['ALL', 'PENDING', 'APPROVED', 'REJECTED', 'CANCELLED']
+  const statuses = ['ALL', 'PENDING', 'CONFIRMED', 'APPROVED', 'REJECTED', 'CANCELLED']
 
   // Skeleton loader instead of spinner
   if (loading) return (
@@ -249,7 +257,8 @@ export default function BookingsPage({ landlord }) {
         <>
           {/* Bulk Action Bar (Top) */}
           {landlord && selectedPending.length > 0 && (
-            <div className="d-flex align-items-center justify-content-between px-4 py-3 bg-dark text-white rounded-pill shadow-sm mb-4 animate-fade-up">
+            <div className="d-flex align-items-center justify-content-between px-4 py-3 rounded-pill shadow-sm mb-4 animate-fade-up"
+              style={{ background: 'var(--primary)', color: '#fff' }}>
               <span className="fw-bolder" style={{ fontFamily: 'Outfit' }}>{selectedPending.length} Selected Pending</span>
               <div className="d-flex gap-3">
                 <button className="btn btn-link text-white-50 text-decoration-none small p-0" onClick={() => setSelected(new Set())}>Cancel</button>
@@ -302,16 +311,41 @@ export default function BookingsPage({ landlord }) {
                         </div>
 
                         <div className="d-flex flex-wrap gap-4 px-3 py-2 rounded-4 border border-light" style={{ background: '#f8fafc', display: 'inline-flex' }}>
+                          {b.roomLabel && (
+                            <>
+                              <div className="d-flex align-items-center gap-2 text-muted" style={{ fontSize: '0.85rem' }}>
+                                <i className="bi bi-door-open-fill text-primary opacity-75" />
+                                <span>Room: <strong className="text-dark">{b.roomLabel}</strong></span>
+                              </div>
+                              <div className="vr border-light" />
+                            </>
+                          )}
                           <div className="d-flex align-items-center gap-2 text-muted" style={{ fontSize: '0.85rem' }}>
                             <i className="bi bi-calendar-check-fill text-primary opacity-75" />
-                            <span>Move In: <strong className="text-dark">{b.moveInDate}</strong></span>
+                            <span>Move in: <strong className="text-dark">{b.moveInDate}</strong></span>
                           </div>
+                          {b.durationMonths && (
+                            <>
+                              <div className="vr border-light" />
+                              <div className="d-flex align-items-center gap-2 text-muted" style={{ fontSize: '0.85rem' }}>
+                                <i className="bi bi-hourglass-split text-primary opacity-75" />
+                                <span>Lease: <strong className="text-dark">{b.durationMonths} mo</strong></span>
+                              </div>
+                            </>
+                          )}
                           <div className="vr border-light" />
                           <div className="d-flex align-items-center gap-2 text-muted" style={{ fontSize: '0.85rem' }}>
                             <i className="bi bi-clock-fill text-primary opacity-75" />
                             <span>Requested: <strong className="text-dark">{new Date(b.createdAt).toLocaleDateString()}</strong></span>
                           </div>
                         </div>
+
+                        {b.activeNotice && (
+                          <div className="alert alert-warning py-2 px-3 mt-3 mb-0 small rounded-3">
+                            <i className="bi bi-exclamation-triangle-fill me-2" />
+                            Vacate notice: leave by <strong>{b.activeNotice.vacateDate}</strong> ({b.activeNotice.noticeDays} days)
+                          </div>
+                        )}
 
                         {/* Landlord view: Show who requested it */}
                         {landlord && (
@@ -324,6 +358,10 @@ export default function BookingsPage({ landlord }) {
                               {b.studentName} <span className="text-muted fw-normal ms-1 fw-medium">(Student)</span>
                             </div>
                           </div>
+                        )}
+
+                        {!landlord && (
+                          <BookingActions booking={b} onRefresh={reloadBookings} />
                         )}
                       </div>
 
@@ -338,6 +376,11 @@ export default function BookingsPage({ landlord }) {
                               <i className="bi bi-x-circle-fill me-2" />Reject
                             </button>
                           </>
+                        )}
+                        {landlord && (b.status === 'CONFIRMED' || b.status === 'APPROVED') && !b.activeNotice && (
+                          <button className="btn btn-outline-warning rounded-pill fw-bold px-4 py-2 w-100" onClick={e => { e.stopPropagation(); setNoticeBooking(b) }}>
+                            <i className="bi bi-envelope-exclamation me-2" />Issue vacate notice
+                          </button>
                         )}
                         {!landlord && b.status === 'PENDING' && (
                           <button className="btn btn-outline-danger rounded-pill fw-bold px-4 py-2 w-100 shadow-sm" onClick={e => handleCancel(b.id, e)} disabled={updatingId === b.id}>
@@ -379,8 +422,17 @@ export default function BookingsPage({ landlord }) {
         onClose={() => setQuickViewBooking(null)}
         onApprove={(id) => handleStatusUpdate(id, 'APPROVED')}
         onReject={(id) => handleStatusUpdate(id, 'REJECTED')}
+        onVacateNotice={b => { setQuickViewBooking(null); setNoticeBooking(b) }}
         updatingId={updatingId}
       />
+
+      {noticeBooking && (
+        <TenancyNoticeModal
+          booking={noticeBooking}
+          onClose={() => setNoticeBooking(null)}
+          onSuccess={reloadBookings}
+        />
+      )}
     </div>
   )
 }

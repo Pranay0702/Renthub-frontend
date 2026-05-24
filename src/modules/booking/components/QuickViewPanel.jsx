@@ -1,12 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react'
-import { toast } from 'react-toastify'
+import { notifySuccess, notifyError, notifyInfo } from '@/shared/utils/toast'
 import { useAuth } from '@/modules/auth/context/AuthContext'
 import api from '@/api/axios'
+import { findConversationId, loadConversationThread } from '@/shared/utils/messaging'
 
 const statusColor = s => ({ APPROVED: '#059669', PENDING: '#d97706', REJECTED: '#dc2626', CANCELLED: '#94a3b8' }[s] || '#94a3b8')
 const statusBg = s => ({ APPROVED: 'success', PENDING: 'warning', REJECTED: 'danger', CANCELLED: 'secondary' }[s] || 'secondary')
 
-export default function QuickViewPanel({ booking, onClose, onApprove, onReject, updatingId }) {
+export default function QuickViewPanel({ booking, onClose, onApprove, onReject, onVacateNotice, updatingId }) {
   const { user } = useAuth()
   const [thread, setThread] = useState([])
   const [newMsg, setNewMsg] = useState('')
@@ -15,9 +16,11 @@ export default function QuickViewPanel({ booking, onClose, onApprove, onReject, 
 
   useEffect(() => {
     if (!booking) { setThread([]); return }
-    api.get('/messages/conversation', { params: { propertyId: booking.propertyId, otherUserId: booking.studentId } })
-      .then(r => setThread(r.data.data || [])).catch(() => { })
-  }, [booking?.id])
+    findConversationId(api, booking.propertyId, booking.studentId, user?.role)
+      .then(id => id ? loadConversationThread(api, id) : [])
+      .then(setThread)
+      .catch(() => setThread([]))
+  }, [booking?.id, booking?.propertyId, booking?.studentId, user?.role])
 
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [thread])
 
@@ -29,7 +32,7 @@ export default function QuickViewPanel({ booking, onClose, onApprove, onReject, 
       const r = await api.post('/messages', { receiverId: booking.studentId, propertyId: booking.propertyId, content: newMsg.trim() })
       setThread(p => [...p, r.data.data])
       setNewMsg('')
-    } catch { toast.error('Failed to send') } finally { setSending(false) }
+    } catch { notifyError('Failed to send') } finally { setSending(false) }
   }
 
   const open = !!booking
@@ -50,9 +53,10 @@ export default function QuickViewPanel({ booking, onClose, onApprove, onReject, 
       {/* Drawer */}
       <div style={{
         position: 'fixed', top: 0, right: 0, height: '100vh', width: 440, maxWidth: '95vw',
-        background: 'white', zIndex: 1050, boxShadow: '-8px 0 40px rgba(0,0,0,0.15)',
+        background: 'var(--bg-surface)', zIndex: 1050, boxShadow: '-8px 0 40px rgba(0,0,0,0.4)',
         transform: open ? 'translateX(0)' : 'translateX(110%)', transition: 'transform 0.35s cubic-bezier(0.4,0,0.2,1)',
-        display: 'flex', flexDirection: 'column', overflow: 'hidden'
+        display: 'flex', flexDirection: 'column', overflow: 'hidden',
+        border: '1px solid var(--border-subtle)',
       }}>
         {booking && <>
           {/* Header */}
@@ -67,7 +71,7 @@ export default function QuickViewPanel({ booking, onClose, onApprove, onReject, 
           </div>
 
           {/* Property block */}
-          <div className="px-4 py-3 border-bottom" style={{ background: '#f8fafc', flexShrink: 0 }}>
+          <div style={{ padding: '1rem 1.25rem', borderBottom: '1px solid var(--border-subtle)', background: 'var(--bg-elevated)', flexShrink: 0 }}>
             <span className={`badge bg-${statusBg(booking.status)} rounded-pill px-3 mb-2`}>{booking.status}</span>
             <h5 className="fw-bolder mb-3" style={{ fontFamily: 'Outfit', color: 'var(--secondary)', fontSize: '1.1rem' }}>{booking.propertyTitle}</h5>
             <div className="d-flex flex-column gap-2">
@@ -75,15 +79,44 @@ export default function QuickViewPanel({ booking, onClose, onApprove, onReject, 
                 <div className="text-uppercase text-muted fw-bold" style={{ fontSize: '0.7rem', letterSpacing: '1px' }}>Location</div>
                 <div className="fw-bold" style={{ fontSize: '0.95rem', color: 'var(--secondary)' }}>{booking.propertyAddress}</div>
               </div>
+              {booking.roomLabel && (
+                <div>
+                  <div className="text-uppercase text-muted fw-bold" style={{ fontSize: '0.7rem', letterSpacing: '1px' }}>Room</div>
+                  <div className="fw-bold" style={{ fontSize: '0.95rem', color: 'var(--secondary)' }}>{booking.roomLabel}</div>
+                </div>
+              )}
               <div>
                 <div className="text-uppercase text-muted fw-bold" style={{ fontSize: '0.7rem', letterSpacing: '1px' }}>Move-in Date</div>
                 <div className="fw-bold" style={{ fontSize: '0.95rem', color: 'var(--secondary)' }}>{booking.moveInDate}</div>
               </div>
+              {booking.durationMonths && (
+                <div>
+                  <div className="text-uppercase text-muted fw-bold" style={{ fontSize: '0.7rem', letterSpacing: '1px' }}>Lease length</div>
+                  <div className="fw-bold" style={{ fontSize: '0.95rem', color: 'var(--secondary)' }}>{booking.durationMonths} months</div>
+                </div>
+              )}
+              {booking.leaseEndDate && (
+                <div>
+                  <div className="text-uppercase text-muted fw-bold" style={{ fontSize: '0.7rem', letterSpacing: '1px' }}>Lease ends</div>
+                  <div className="fw-bold" style={{ fontSize: '0.95rem', color: 'var(--secondary)' }}>{booking.leaseEndDate}</div>
+                </div>
+              )}
               <div>
                 <div className="text-uppercase text-muted fw-bold" style={{ fontSize: '0.7rem', letterSpacing: '1px' }}>Requested</div>
                 <div className="fw-bold" style={{ fontSize: '0.95rem', color: 'var(--secondary)' }}>{new Date(booking.createdAt).toLocaleDateString()}</div>
               </div>
             </div>
+            {booking.activeNotice && (
+              <div className="alert alert-warning py-2 small mt-3 mb-0 rounded-3">
+                Vacate by <strong>{booking.activeNotice.vacateDate}</strong> — {booking.activeNotice.message}
+              </div>
+            )}
+            {(booking.status === 'CONFIRMED' || booking.status === 'APPROVED') && !booking.activeNotice && onVacateNotice && (
+              <button type="button" className="btn btn-outline-warning rounded-pill fw-bold w-100 mt-3"
+                onClick={() => onVacateNotice(booking)}>
+                <i className="bi bi-envelope-exclamation me-1" /> Issue vacate notice
+              </button>
+            )}
             {booking.status === 'PENDING' && (
               <div className="d-flex gap-2 mt-3">
                 <button className="btn btn-success rounded-pill fw-bold flex-fill" disabled={updatingId === booking.id}
@@ -114,7 +147,7 @@ export default function QuickViewPanel({ booking, onClose, onApprove, onReject, 
           {/* Message the student left */}
           {booking.message && (
             <div className="px-4 py-2 border-bottom" style={{ flexShrink: 0 }}>
-              <div className="p-3 rounded-3" style={{ background: '#f8fafc', fontSize: '0.88rem', fontStyle: 'italic', color: '#64748b', borderLeft: '3px solid var(--primary)' }}>
+            <div style={{ padding: '0.75rem 1rem', borderRadius: 'var(--r-md)', background: 'var(--bg-elevated)', fontSize: '0.88rem', fontStyle: 'italic', color: 'var(--text-muted)', borderLeft: '3px solid var(--primary)' }}>
                 "{booking.message}"
               </div>
             </div>
@@ -136,7 +169,7 @@ export default function QuickViewPanel({ booking, onClose, onApprove, onReject, 
                   <div key={i} className={`d-flex mb-3 ${mine ? 'justify-content-end' : 'justify-content-start'}`}>
                     <div style={{
                       maxWidth: '80%', padding: '10px 14px', borderRadius: mine ? '18px 18px 4px 18px' : '18px 18px 18px 4px',
-                      background: mine ? 'var(--primary)' : '#f1f5f9', color: mine ? 'white' : '#1e293b', fontSize: '0.88rem'
+                      background: mine ? 'var(--primary)' : 'var(--bg-elevated)', color: mine ? 'white' : 'var(--text-main)', fontSize: '0.88rem'
                     }}>
                       {m.content}
                       <div style={{ fontSize: '0.7rem', opacity: 0.7, marginTop: 4 }}>
