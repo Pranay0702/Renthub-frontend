@@ -17,7 +17,7 @@ const DOCUMENTS = {
 }
 
 /** Identity check for landlords and students. An admin reviews the document and approves or rejects it. */
-export default function VerificationSection() {
+export default function VerificationSection({ onSaved }) {
   const { user } = useAuth()
   const documents = DOCUMENTS[user.role]
   const [request, setRequest] = useState(null)
@@ -37,6 +37,7 @@ export default function VerificationSection() {
       await submitVerification(documentType, file)
       setRequest(await getVerification())
       setFile(null)
+      onSaved?.()
       notifySuccess('Document sent. An admin will review it.')
     } catch (err) {
       notifyError(errorMessage(err, 'Submission failed'))
@@ -48,15 +49,12 @@ export default function VerificationSection() {
   const view = STATUS[status]
 
   return (
-    <div className="mb-4" style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--r-xl)', overflow: 'hidden' }}>
-      <div className="d-flex align-items-center gap-2" style={{ padding: '1rem 1.5rem', borderBottom: '1px solid var(--border-subtle)' }}>
-        <i className="bi bi-patch-check-fill" style={{ color: 'var(--primary)', fontSize: '1.1rem' }} />
-        <h5 style={{ fontFamily: 'Outfit', fontWeight: 700, color: 'var(--text-main)', margin: 0 }}>Identity Verification</h5>
-        <span className="ms-auto" style={{ background: view.bg, color: view.color, fontSize: '0.78rem', fontWeight: 700, padding: '0.3rem 0.9rem', borderRadius: 'var(--r-pill)' }}>
-          <i className={`bi ${view.icon} me-1`} />{view.label}
-        </span>
+    <section className="block">
+      <div className="block-head">
+        <h2>Identity Verification</h2>
+        <span className="badge-rh" style={{ background: view.bg, color: view.color }}><i className={`bi ${view.icon}`} />{view.label}</span>
       </div>
-      <div style={{ padding: '1.5rem' }}>
+      <div>
         {status === 'APPROVED' && <p className="mb-0">Your identity is confirmed. Others see a verified badge next to your name.</p>}
         {status === 'PENDING' && <p className="mb-0">Your document is waiting for an admin. You will be notified of the result.</p>}
         {(status === 'REJECTED' || status === 'NOT_SUBMITTED') && (
@@ -66,18 +64,18 @@ export default function VerificationSection() {
                 <strong>Your document was not accepted.</strong> {request.reviewNote || 'Please send a clearer or different document.'}
               </div>
             )}
-            <p className="text-muted small">
+            <p className="muted">
               Upload a photo or PDF of your document to get a verified badge. Only RentHub admins can see it.
             </p>
             <form onSubmit={handleSubmit} className="row g-3">
               <div className="col-md-5">
-                <label className="form-label small fw-bold" htmlFor="doc-type">Document type</label>
+                <label className="form-label" htmlFor="doc-type">Document type</label>
                 <select id="doc-type" className="form-select" value={documentType} onChange={e => setDocumentType(e.target.value)}>
                   {documents.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                 </select>
               </div>
               <div className="col-md-7">
-                <label className="form-label small fw-bold" htmlFor="doc-file">Document</label>
+                <label className="form-label" htmlFor="doc-file">Document</label>
                 <input id="doc-file" type="file" className="form-control" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={e => setFile(e.target.files?.[0] || null)} />
               </div>
               <div className="col-12">
@@ -89,6 +87,6 @@ export default function VerificationSection() {
           </>
         )}
       </div>
-    </div>
+    </section>
   )
 }

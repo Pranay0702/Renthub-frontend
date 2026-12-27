@@ -46,7 +46,7 @@ export default function Footer() {
           {/* Link columns */}
           {Object.entries(FOOTER_LINKS).map(([heading, links]) => (
             <div className="col-6 col-md-4 col-lg-2" key={heading}>
-              <h6 style={{ fontFamily: 'Outfit', fontWeight: 700, fontSize: '0.82rem', color: 'var(--text-main)', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '1rem' }}>
+              <h6 style={{ fontFamily: 'Outfit', fontWeight: 700, fontSize: '0.82rem', color: 'var(--text-main)', marginBottom: '1rem' }}>
                 {heading}
               </h6>
               <ul style={{ listStyle: 'none', padding: 0, display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
@@ -75,7 +75,7 @@ export default function Footer() {
           </p>
           <div className="d-flex align-items-center gap-2" style={{ color: 'var(--text-muted)', fontSize: '0.82rem' }}>
             <span>Built with</span>
-            <i className="bi bi-heart-fill" style={{ color: 'var(--danger)', fontSize: '0.75rem' }} />
+            <i className="bi bi-heart-fill" style={{ color: 'var(--danger)', fontSize: '0.84rem' }} />
             <span>in Nepal</span>
             <span style={{ margin: '0 0.5rem', color: 'var(--border-medium)' }}>·</span>
             <span>React + Spring Boot + PostgreSQL</span>

@@ -76,10 +76,10 @@ export default function Viewer360({ images = [], isOpen, onClose }) {
         padding: '0.9rem 1.5rem', flexShrink: 0,
         background: 'rgba(0,0,0,0.5)', borderBottom: '1px solid rgba(255,255,255,0.07)',
       }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, color: 'white', fontFamily: 'Outfit', fontWeight: 800, fontSize: '1.15rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, color: 'white', fontFamily: 'Outfit', fontWeight: 700, fontSize: '1.15rem' }}>
           <div style={{
             width: 36, height: 36, borderRadius: '50%',
-            background: 'linear-gradient(135deg, #0f766e, #7c3aed)',
+            background: 'var(--ink)',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
           }}>
             <i className="bi bi-badge-vr" style={{ color: 'white', fontSize: '0.95rem' }} />
@@ -87,7 +87,7 @@ export default function Viewer360({ images = [], isOpen, onClose }) {
           Virtual Walkthrough
           <span style={{
             background: 'rgba(255,255,255,0.12)', color: 'rgba(255,255,255,0.65)',
-            fontSize: '0.68rem', padding: '2px 10px', borderRadius: 999, fontWeight: 700, letterSpacing: '0.8px',
+            fontSize: '0.84rem', padding: '2px 10px', borderRadius: 999, fontWeight: 700,
           }}>360° PANORAMA</span>
         </div>
 
@@ -159,7 +159,7 @@ export default function Viewer360({ images = [], isOpen, onClose }) {
             { icon: 'bi-zoom-in', text: 'Scroll to zoom' },
             { icon: 'bi-arrows-fullscreen', text: '360° immersive view' },
           ].map((hint, i) => (
-            <span key={i} style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'rgba(255,255,255,0.38)', fontSize: '0.75rem', fontWeight: 500 }}>
+            <span key={i} style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'rgba(255,255,255,0.38)', fontSize: '0.84rem', fontWeight: 500 }}>
               <i className={`bi ${hint.icon}`} />
               {hint.text}
             </span>
@@ -227,7 +227,7 @@ function FallbackPanorama({ src }) {
         position: 'absolute', bottom: 20, left: '50%', transform: 'translateX(-50%)',
         background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(10px)',
         color: 'rgba(255,255,255,0.85)', padding: '7px 20px', borderRadius: 999,
-        fontSize: '0.78rem', fontWeight: 600, pointerEvents: 'none',
+        fontSize: '0.84rem', fontWeight: 600, pointerEvents: 'none',
         display: 'flex', alignItems: 'center', gap: 8, whiteSpace: 'nowrap',
       }}>
         <i className="bi bi-arrows-expand" /> Drag left & right to explore
@@ -236,9 +236,9 @@ function FallbackPanorama({ src }) {
       {/* VR badge */}
       <div style={{
         position: 'absolute', top: 16, left: 16,
-        background: 'linear-gradient(135deg, #0f766e, #7c3aed)',
+        background: 'var(--ink)',
         color: 'white', padding: '4px 14px', borderRadius: 999,
-        fontSize: '0.72rem', fontWeight: 800, letterSpacing: '0.8px',
+        fontSize: '0.84rem', fontWeight: 700,
         display: 'flex', alignItems: 'center', gap: 6, pointerEvents: 'none',
       }}>
         <i className="bi bi-badge-vr" /> 360° VIEW

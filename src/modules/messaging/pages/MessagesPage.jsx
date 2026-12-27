@@ -105,28 +105,11 @@ export default function MessagesPage() {
 
   return (
     <div style={{ background: 'var(--bg-main)', height: 'calc(100vh - 65px)', display: 'flex', flexDirection: 'column' }}>
-      {/* Header bar */}
-      <div style={{ background: 'var(--bg-surface)', borderBottom: '1px solid var(--border-subtle)', padding: '1rem 1.5rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0 }}>
-        <div>
-          <h2 style={{ fontFamily: 'Outfit', fontWeight: 800, color: 'var(--text-main)', margin: 0, fontSize: '1.4rem' }}>Messages</h2>
-          <p style={{ color: 'var(--text-muted)', margin: 0, fontSize: '0.85rem' }}>{conversations.length} conversation{conversations.length !== 1 ? 's' : ''}</p>
-        </div>
-      </div>
-
       {/* Layout */}
       <div className="messages-layout" style={{ flex: 1, overflow: 'hidden' }}>
         {/* Sidebar */}
         <div className="convo-sidebar custom-scrollbar" id="messages-sidebar">
-          {/* Sidebar header */}
-          <div style={{ padding: '1rem 1.25rem', borderBottom: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-            <i className="bi bi-inbox-fill" style={{ color: 'var(--primary)', fontSize: '1rem' }} />
-            <span style={{ fontFamily: 'Outfit', fontWeight: 700, fontSize: '0.9rem', color: 'var(--text-main)' }}>
-              Inbox
-            </span>
-            <span className="badge-rh badge-rh-primary" style={{ marginLeft: 'auto', fontSize: '0.72rem', padding: '2px 8px' }}>
-              {conversations.length}
-            </span>
-          </div>
+          <h1 style={{ fontSize: '1.5rem', margin: 0, padding: '1.4rem 1.25rem 1rem' }}>Messages</h1>
 
           {conversations.length === 0 ? (
             <div className="text-center py-5 px-3" style={{ color: 'var(--text-muted)' }}>
@@ -151,9 +134,9 @@ export default function MessagesPage() {
                   : getInitials(conv.otherName)}
                 </div>
                 <div style={{ flex: 1, overflow: 'hidden' }}>
-                  <div style={{ fontFamily: 'Outfit', fontWeight: 700, fontSize: '0.9rem', color: 'var(--text-main)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{conv.otherName}</div>
-                  <div style={{ fontSize: '0.78rem', color: 'var(--primary)', fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{conv.propertyTitle}</div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{conv.lastMessage || 'No messages yet'}</div>
+                  <div style={{ fontFamily: 'Outfit', fontWeight: 600, fontSize: '1rem', color: 'var(--text-main)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{conv.otherName}</div>
+                  <div style={{ fontSize: '0.88rem', color: 'var(--primary)', fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{conv.propertyTitle}</div>
+                  <div style={{ fontSize: '0.92rem', color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{conv.lastMessage || 'No messages yet'}</div>
                 </div>
                 {conv.unreadCount > 0 && !isActive && (
                   <span className="badge rounded-pill bg-danger align-self-center" aria-label={`${conv.unreadCount} unread`}>{conv.unreadCount}</span>
@@ -170,7 +153,7 @@ export default function MessagesPage() {
               <div style={{ width: 72, height: 72, borderRadius: '50%', background: 'var(--bg-surface)', border: '1px solid var(--border-light)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '1rem' }}>
                 <i className="bi bi-chat-dots-fill" style={{ fontSize: '1.75rem', color: 'var(--border-medium)' }} />
               </div>
-              <p style={{ fontSize: '0.92rem' }}>Select a conversation to start messaging</p>
+              <p style={{ fontSize: '0.92rem' }}>Choose a conversation to read it here</p>
             </div>
           ) : (
             <>
@@ -184,7 +167,7 @@ export default function MessagesPage() {
                   </div>
                   <div>
                     <div style={{ fontFamily: 'Outfit', fontWeight: 700, fontSize: '0.95rem', color: 'var(--text-main)' }}>{selected.otherName}</div>
-                    <div style={{ fontSize: '0.78rem', color: 'var(--primary)', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+                    <div style={{ fontSize: '0.84rem', color: 'var(--primary)', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
                       <i className={`bi ${selected.propertyId ? 'bi-building' : 'bi-chat-dots'}`} />
                       {selected.propertyTitle || 'Direct message'}
                     </div>
@@ -195,7 +178,7 @@ export default function MessagesPage() {
                     className="d-flex align-items-center justify-content-center border-0 rounded-circle"
                     style={{ width: 36, height: 36, background: 'var(--bg-elevated)', color: 'var(--text-muted)', cursor: 'pointer' }}
                     onClick={() => setShowMenu(v => !v)}
-                    id="msg-menu-toggle"
+                    id="msg-menu-toggle" aria-label="More"
                   >
                     <i className="bi bi-three-dots-vertical" style={{ fontSize: '0.9rem' }} />
                   </button>
@@ -226,7 +209,7 @@ export default function MessagesPage() {
                   return (
                     <div key={msg.id || i} style={{ display: 'flex', justifyContent: isMine ? 'flex-end' : 'flex-start' }}>
                       {!isMine && (
-                        <div className="convo-avatar" style={{ width: 32, height: 32, fontSize: '0.75rem', marginRight: '0.5rem', flexShrink: 0 }}>
+                        <div className="convo-avatar" style={{ width: 32, height: 32, fontSize: '0.84rem', marginRight: '0.5rem', flexShrink: 0 }}>
                           {getInitials(selected.otherName)}
                         </div>
                       )}
@@ -234,7 +217,7 @@ export default function MessagesPage() {
                         <div className={`msg-bubble ${isMine ? 'mine' : 'theirs'}`}>
                           {msg.content || msg.message}
                         </div>
-                        <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: '0.25rem', textAlign: isMine ? 'right' : 'left', padding: '0 0.25rem' }}>
+                        <div style={{ fontSize: '0.84rem', color: 'var(--text-muted)', marginTop: '0.25rem', textAlign: isMine ? 'right' : 'left', padding: '0 0.25rem' }}>
                           {msg.sentAt ? new Date(msg.sentAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}
                         </div>
                       </div>
@@ -252,16 +235,16 @@ export default function MessagesPage() {
                   className="form-control"
                   value={newMsg}
                   onChange={e => setNewMsg(e.target.value)}
-                  placeholder="Type a message..."
+                  placeholder="Write a message" aria-label="Message"
                   maxLength={2000}
-                  style={{ borderRadius: 'var(--r-pill)', fontSize: '0.92rem', flex: 1 }}
+                  style={{ flex: 1 }}
                   onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend(e) } }}
                 />
                 <button
                   id="message-send-btn"
                   type="submit"
                   className="btn-rh btn-rh-primary"
-                  style={{ padding: '0.6rem 1.1rem', flexShrink: 0, borderRadius: 'var(--r-pill)' }}
+                  style={{ padding: '0.6rem 1.1rem', flexShrink: 0 }}
                   disabled={sending || !newMsg.trim()}
                 >
                   {sending ? <span className="spinner-border spinner-border-sm" /> : <i className="bi bi-send-fill" />}

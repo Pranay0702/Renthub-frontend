@@ -1,5 +1,6 @@
 import React from 'react'
 import { useNavigate } from 'react-router-dom'
+import './skyline.css'
 
 // x, width, height, wall colour, roof ('tank' | 'parapet' | 'pitched')
 const BUILDINGS = [
@@ -12,7 +13,7 @@ const BUILDINGS = [
 const FLOOR = 300
 // Rooftops that carry a price, the ones near the middle first so phones see them too
 const PIN_ROOFS = [6, 7, 3, 10, 1, 12]
-const FLAGS = ['#3b82c4', '#f8fafc', '#d9483b', '#3f9d63', '#f2c14e']
+const FLAGS = ['#3b82c4', 'var(--bg-elevated)', '#d9483b', '#3f9d63', '#f2c14e']
 
 function Building({ index, x, w, h, colour, roof }) {
   const top = FLOOR - h
@@ -71,9 +72,9 @@ function Pin({ listing, building }) {
 }
 
 /** Kathmandu rooftops in the evening. Each price tag is a real open listing. */
-export default function Skyline({ listings }) {
+export default function Skyline({ listings = [] }) {
   return (
-    <svg className="skyline" viewBox="0 0 1440 360" preserveAspectRatio="xMidYMax slice" role="group" aria-label="Homes available now">
+    <svg className="skyline" viewBox="0 0 1440 360" preserveAspectRatio="xMidYMax slice" {...(listings.length ? { role: 'group', 'aria-label': 'Homes available now' } : { 'aria-hidden': true })}>
       <g transform="translate(0 60)">
         <path d="M0 150L50 72L120 104L232 14L402 82L470 48L610 132L742 30L850 104L930 62L1060 138L1240 24L1330 98L1390 70L1440 110V300H0Z" fill="#1b5a54" />
         <path d="M232 14L204 37L220 47L234 36L254 52L278 32ZM742 30L706 58L730 62L746 48L764 64L784 59ZM1240 24L1201 49L1226 56L1242 42L1258 58L1277 54Z" fill="#e8f3f1" />

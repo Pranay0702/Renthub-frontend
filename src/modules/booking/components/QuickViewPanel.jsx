@@ -5,7 +5,8 @@ import { useAuth } from '@/modules/auth/context/AuthContext'
 import { errorMessage } from '@/api/axios'
 import { findThread, sendMessage } from '@/services/messageService'
 import { bookingStatus } from '@/shared/utils/bookingStatus'
-import { initials } from '@/shared/utils/format'
+import { formatDay } from '@/shared/utils/dates'
+import Avatar from '@/shared/components/Avatar'
 
 export default function QuickViewPanel({ booking, landlord, onClose, onApprove, onReject, onVacateNotice, updatingId }) {
   const { user } = useAuth()
@@ -43,164 +44,65 @@ export default function QuickViewPanel({ booking, landlord, onClose, onApprove, 
 
   if (!booking) return null
 
+  const status = bookingStatus(booking.status)
+  const busy = updatingId === booking.id
+
   // Rendered on the body: inside the animated page, "fixed" would follow the page instead of the screen
   return createPortal(
     <>
-      {/* Backdrop */}
-      <div onClick={onClose} style={{
-        position: 'fixed', inset: 0,
-        background: 'rgba(15, 23, 42, 0.4)',
-        backdropFilter: 'blur(5px)',
-        WebkitBackdropFilter: 'blur(5px)',
-        zIndex: 1040,
-      }} />
-
-      {/* Drawer */}
-      <div className="drawer-in" style={{
-        position: 'fixed', top: 0, right: 0, height: '100vh', width: 440, maxWidth: '95vw',
-        background: 'var(--bg-surface)', zIndex: 1050, boxShadow: '-8px 0 40px rgba(0,0,0,0.4)',
-        display: 'flex', flexDirection: 'column', overflow: 'hidden',
-        border: '1px solid var(--border-subtle)',
-      }}>
-          {/* Header */}
-          <div className="px-4 py-3 border-bottom d-flex align-items-center justify-content-between" style={{ flexShrink: 0 }}>
-            <div>
-              <div className="fw-bolder" style={{ fontFamily: 'Outfit', color: 'var(--secondary)', fontSize: '1rem' }}>Quick View</div>
-              <div className="text-muted" style={{ fontSize: '0.82rem' }}>{booking.propertyTitle}</div>
-            </div>
-            <button onClick={onClose} aria-label="Close" style={{ background: 'none', border: 'none', fontSize: '1.2rem', color: '#64748b', cursor: 'pointer' }}>
-              <i className="bi bi-x-lg" />
-            </button>
+      <div className="drawer-back" onClick={onClose} />
+      <aside className="drawer drawer-in" role="dialog" aria-modal="true" aria-label="Booking details">
+        <div className="drawer-top">
+          <div className="d-flex justify-content-between align-items-start">
+            <span className="badge-rh" style={{ background: status.bg, color: status.color }}>{status.label}</span>
+            <button type="button" className="icon-btn" onClick={onClose} aria-label="Close"><i className="bi bi-x-lg" /></button>
           </div>
-
-          {/* Property block */}
-          <div style={{ padding: '1rem 1.25rem', borderBottom: '1px solid var(--border-subtle)', background: 'var(--bg-elevated)', flexShrink: 0 }}>
-            <span className={`badge bg-${bookingStatus(booking.status).badge} rounded-pill px-3 mb-2`}>{bookingStatus(booking.status).label}</span>
-            <h5 className="fw-bolder mb-3" style={{ fontFamily: 'Outfit', color: 'var(--secondary)', fontSize: '1.1rem' }}>{booking.propertyTitle}</h5>
-            <div className="d-flex flex-column gap-2">
-              <div>
-                <div className="text-uppercase text-muted fw-bold" style={{ fontSize: '0.7rem', letterSpacing: '1px' }}>Location</div>
-                <div className="fw-bold" style={{ fontSize: '0.95rem', color: 'var(--secondary)' }}>{booking.propertyAddress}</div>
-              </div>
-              {booking.roomLabel && (
-                <div>
-                  <div className="text-uppercase text-muted fw-bold" style={{ fontSize: '0.7rem', letterSpacing: '1px' }}>Room</div>
-                  <div className="fw-bold" style={{ fontSize: '0.95rem', color: 'var(--secondary)' }}>{booking.roomLabel}</div>
-                </div>
-              )}
-              <div>
-                <div className="text-uppercase text-muted fw-bold" style={{ fontSize: '0.7rem', letterSpacing: '1px' }}>Move-in Date</div>
-                <div className="fw-bold" style={{ fontSize: '0.95rem', color: 'var(--secondary)' }}>{booking.moveInDate}</div>
-              </div>
-              {booking.durationMonths && (
-                <div>
-                  <div className="text-uppercase text-muted fw-bold" style={{ fontSize: '0.7rem', letterSpacing: '1px' }}>Lease length</div>
-                  <div className="fw-bold" style={{ fontSize: '0.95rem', color: 'var(--secondary)' }}>{booking.durationMonths} months</div>
-                </div>
-              )}
-              {booking.leaseEndDate && (
-                <div>
-                  <div className="text-uppercase text-muted fw-bold" style={{ fontSize: '0.7rem', letterSpacing: '1px' }}>Lease ends</div>
-                  <div className="fw-bold" style={{ fontSize: '0.95rem', color: 'var(--secondary)' }}>{booking.leaseEndDate}</div>
-                </div>
-              )}
-              <div>
-                <div className="text-uppercase text-muted fw-bold" style={{ fontSize: '0.7rem', letterSpacing: '1px' }}>Requested</div>
-                <div className="fw-bold" style={{ fontSize: '0.95rem', color: 'var(--secondary)' }}>{new Date(booking.createdAt).toLocaleDateString()}</div>
-              </div>
-            </div>
-            {booking.activeNotice && (
-              <div className="alert alert-warning py-2 small mt-3 mb-0 rounded-3">
-                Vacate by <strong>{booking.activeNotice.vacateDate}</strong> — {booking.activeNotice.message}
-              </div>
-            )}
-            {landlord && booking.status === 'CONFIRMED' && !booking.activeNotice && (
-              <button type="button" className="btn btn-outline-warning rounded-pill fw-bold w-100 mt-3"
-                onClick={() => onVacateNotice(booking)}>
-                <i className="bi bi-envelope-exclamation me-1" /> Issue vacate notice
-              </button>
-            )}
-            {landlord && booking.status === 'PENDING' && (
-              <div className="d-flex gap-2 mt-3">
-                <button className="btn btn-success rounded-pill fw-bold flex-fill" disabled={updatingId === booking.id}
-                  onClick={() => onApprove(booking.id)}>
-                  {updatingId === booking.id ? <span className="spinner-border spinner-border-sm" /> : <><i className="bi bi-check-lg me-1" />Approve</>}
-                </button>
-                <button className="btn btn-outline-danger rounded-pill fw-bold flex-fill" disabled={updatingId === booking.id}
-                  onClick={() => onReject(booking.id)}>
-                  <i className="bi bi-x-lg me-1" />Reject
-                </button>
-              </div>
-            )}
-          </div>
-
-          {/* Student block */}
-          <div className="px-4 py-3 border-bottom d-flex align-items-center gap-3" style={{ flexShrink: 0 }}>
-            <div className="rounded-circle text-white fw-bolder d-flex align-items-center justify-content-center flex-shrink-0"
-              style={{ width: 48, height: 48, background: 'linear-gradient(135deg,var(--primary),#6366f1)', fontFamily: 'Outfit', fontSize: '1rem' }}>
-              {initials(otherName)}
-            </div>
-            <div>
-              <div className="fw-bold" style={{ fontFamily: 'Outfit', color: 'var(--secondary)' }}>{otherName}</div>
-              {landlord && booking.studentPhone && <div className="text-muted" style={{ fontSize: '0.83rem' }}><i className="bi bi-telephone-fill me-1 text-primary" />{booking.studentPhone}</div>}
-              <div className="text-muted" style={{ fontSize: '0.8rem' }}>{landlord ? 'Student applicant' : 'Landlord'}</div>
-            </div>
-          </div>
-
-          {/* Message the student left */}
-          {booking.message && (
-            <div className="px-4 py-2 border-bottom" style={{ flexShrink: 0 }}>
-            <div style={{ padding: '0.75rem 1rem', borderRadius: 'var(--r-md)', background: 'var(--bg-elevated)', fontSize: '0.88rem', fontStyle: 'italic', color: 'var(--text-muted)', borderLeft: '3px solid var(--primary)' }}>
-                "{booking.message}"
-              </div>
+          <h2>{booking.propertyTitle}</h2>
+          <span className="muted">{booking.propertyAddress}</span>
+          <dl className="booking-facts mb-0">
+            {booking.roomLabel && <div><dt>Room</dt><dd>{booking.roomLabel}</dd></div>}
+            <div><dt>Move in</dt><dd>{formatDay(booking.moveInDate)}</dd></div>
+            {booking.leaseEndDate && <div><dt>Lease ends</dt><dd>{formatDay(booking.leaseEndDate)}</dd></div>}
+          </dl>
+          {booking.activeNotice && <p className="notice mt-3 mb-0">Vacate by <strong>{formatDay(booking.activeNotice.vacateDate)}</strong>. {booking.activeNotice.message}</p>}
+          {landlord && booking.status === 'CONFIRMED' && !booking.activeNotice && (
+            <button type="button" className="btn-rh btn-rh-outline w-100 mt-3" onClick={() => onVacateNotice(booking)}>Issue vacate notice</button>
+          )}
+          {landlord && booking.status === 'PENDING' && (
+            <div className="d-flex gap-2 mt-3">
+              <button type="button" className="btn-rh btn-rh-primary flex-fill" disabled={busy} onClick={() => onApprove(booking.id)}>Approve</button>
+              <button type="button" className="btn-rh btn-rh-danger-outline flex-fill" disabled={busy} onClick={() => onReject(booking.id)}>Reject</button>
             </div>
           )}
+        </div>
 
-          {/* Chat header */}
-          <div className="px-4 py-2 border-bottom d-flex align-items-center gap-2" style={{ flexShrink: 0, background: 'var(--bg-main)' }}>
-            <i className="bi bi-chat-dots-fill text-primary" />
-            <span className="fw-bold" style={{ fontSize: '0.88rem', color: 'var(--secondary)' }}>Chat with {landlord ? 'student' : 'landlord'}</span>
+        <div className="drawer-chat">
+          <div className="d-flex align-items-center gap-3 mb-3">
+            <Avatar name={otherName} image={landlord ? booking.studentImage : null} />
+            <div>
+              <strong>{otherName}</strong>
+              <div className="muted">{landlord && booking.studentPhone ? booking.studentPhone : landlord ? 'Student' : 'Landlord'}</div>
+            </div>
           </div>
+          {booking.message && <p style={{ color: 'var(--text-sub)' }}>“{booking.message}”</p>}
+          {thread.length === 0 && <p className="muted">No messages yet.</p>}
+          {thread.map((m, i) => {
+            const mine = m.senderId === user?.id
+            return (
+              <div key={m.id || i} className={`d-flex flex-column mb-3 ${mine ? 'align-items-end' : 'align-items-start'}`}>
+                <div className={`msg-bubble ${mine ? 'mine' : 'theirs'}`} style={{ maxWidth: '85%' }}>{m.content}</div>
+                <span className="muted small mt-1">{new Date(m.sentAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
+              </div>
+            )
+          })}
+          <div ref={bottomRef} />
+        </div>
 
-          {/* Thread */}
-          <div className="overflow-auto px-4 py-3 flex-grow-1 custom-scrollbar">
-            {thread.length === 0
-              ? <div className="text-center text-muted py-4" style={{ fontSize: '0.88rem' }}>No messages yet. Start the conversation below.</div>
-              : thread.map((m, i) => {
-                const mine = m.senderId === user?.id
-                return (
-                  <div key={i} className={`d-flex mb-3 ${mine ? 'justify-content-end' : 'justify-content-start'}`}>
-                    <div style={{
-                      maxWidth: '80%', padding: '10px 14px', borderRadius: mine ? '18px 18px 4px 18px' : '18px 18px 18px 4px',
-                      background: mine ? 'var(--primary)' : 'var(--bg-elevated)', color: mine ? 'white' : 'var(--text-main)', fontSize: '0.88rem'
-                    }}>
-                      {m.content}
-                      <div style={{ fontSize: '0.7rem', opacity: 0.7, marginTop: 4 }}>
-                        {new Date(m.sentAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                      </div>
-                    </div>
-                  </div>
-                )
-              })
-            }
-            <div ref={bottomRef} />
-          </div>
-
-          {/* Input */}
-          <form onSubmit={handleSend} className="px-4 py-3 border-top d-flex gap-2 align-items-center" style={{ flexShrink: 0 }}>
-            <input
-              className="form-control rounded-pill border"
-              placeholder="Type a message..."
-              value={newMsg}
-              onChange={e => setNewMsg(e.target.value)}
-              style={{ fontSize: '0.9rem' }}
-            />
-            <button type="submit" className="btn btn-primary rounded-circle d-flex align-items-center justify-content-center flex-shrink-0"
-              style={{ width: 40, height: 40 }} disabled={sending || !newMsg.trim()}>
-              {sending ? <span className="spinner-border spinner-border-sm" /> : <i className="bi bi-send-fill" style={{ fontSize: '0.85rem' }} />}
-            </button>
-          </form>
-      </div>
+        <form onSubmit={handleSend}>
+          <input className="form-control" aria-label="Message" placeholder={`Write to ${otherName?.split(' ')[0] || 'them'}`} value={newMsg} onChange={e => setNewMsg(e.target.value)} />
+          <button type="submit" className="btn-rh btn-rh-primary px-3" aria-label="Send" disabled={sending || !newMsg.trim()}><i className="bi bi-send" /></button>
+        </form>
+      </aside>
     </>,
     document.body
   )

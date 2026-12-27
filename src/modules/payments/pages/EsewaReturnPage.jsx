@@ -34,7 +34,7 @@ export default function EsewaReturnPage({ failed = false }) {
     <div className="container py-5" style={{ maxWidth: 520 }}>
       <div className="panel text-center p-5" role="status">
         <i className={`bi ${view.icon} d-block mb-3`} style={{ fontSize: '3rem', color: view.color }} />
-        <h2 className="fw-bolder fs-3" style={{ fontFamily: 'Outfit' }}>{view.title}</h2>
+        <h2 className="fw-bold fs-3" style={{ fontFamily: 'Outfit' }}>{view.title}</h2>
         {result.payment && <div className="fw-bold fs-4 my-2">{rupees(result.payment.amount)}</div>}
         {result.payment && <div className="small text-muted mb-2">Month {result.payment.monthNumber} rent</div>}
         <p className="text-muted">{result.text || view.text}</p>

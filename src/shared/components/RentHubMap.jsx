@@ -53,7 +53,7 @@ export default function RentHubMap({
 
   return (
     <div
-      className={`rounded-4 overflow-hidden position-relative shadow-sm ${className}`}
+      className={`rounded-4 overflow-hidden position-relative ${className}`}
       style={{ height, border: '1px solid var(--border-light)' }}
     >
       <MapContainer

@@ -47,7 +47,9 @@ const Spinner = () => (
 const PrivateRoute = ({ children, role }) => {
   const { user, signedOut } = useAuth()
   const location = useLocation()
-  if (!user) return <Navigate to="/login" replace state={signedOut ? null : { from: location }} />
+  // After signing out, the next person starts on their own dashboard; an opened home is worth coming back to for anyone
+  const comeBack = !signedOut || location.pathname.startsWith('/properties/')
+  if (!user) return <Navigate to="/login" replace state={comeBack ? { from: location } : null} />
   if (role && user.role !== role) return <Navigate to="/" replace />
   return children
 }
@@ -73,7 +75,7 @@ function AppRoutes() {
 
           <Route path="/" element={<StudentOnlyRoute><AnimatedPage><HomePage /></AnimatedPage></StudentOnlyRoute>} />
           <Route path="/search" element={<StudentOnlyRoute><AnimatedPage><SearchPage /></AnimatedPage></StudentOnlyRoute>} />
-          <Route path="/properties/:id" element={<AnimatedPage><PropertyDetailPage /></AnimatedPage>} />
+          <Route path="/properties/:id" element={<PrivateRoute><AnimatedPage><PropertyDetailPage /></AnimatedPage></PrivateRoute>} />
 
           <Route path="/login" element={<AnimatedPage><LoginPage /></AnimatedPage>} />
           <Route path="/register" element={<AnimatedPage><RegisterPage /></AnimatedPage>} />

@@ -20,7 +20,7 @@ export default class ErrorBoundary extends React.Component {
             {this.state.error.toString()}
           </pre>
         )}
-        <button className="btn-rh btn-rh-primary rounded-pill px-4 py-2 mt-3" onClick={() => { this.setState({ hasError: false, error: null }); window.location.reload() }}>
+        <button className="btn-rh btn-rh-primary px-4 py-2 mt-3" onClick={() => { this.setState({ hasError: false, error: null }); window.location.reload() }}>
           Refresh Page
         </button>
       </div>

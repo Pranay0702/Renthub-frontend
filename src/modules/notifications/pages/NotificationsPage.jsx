@@ -60,95 +60,44 @@ export default function NotificationsPage() {
   const unreadCount = notifications.filter(n => !n.read).length
 
   return (
-    <div className="container py-5 animate-fade-in" style={{ maxWidth: 800 }}>
-      {/* Header */}
-      <div className="d-flex justify-content-between align-items-start mb-5">
+    <div className="container page" style={{ maxWidth: 860 }}>
+      <header className="page-head">
         <div>
-          <h2 className="fw-bolder mb-1" style={{ fontFamily: 'Outfit', letterSpacing: '-0.5px', color: 'var(--secondary)' }}>
-            <i className="bi bi-bell-fill me-3" style={{ color: 'var(--primary)' }} />Notifications
-          </h2>
-          <p className="text-muted mb-0">
-            {unreadCount > 0 ? `${unreadCount} unread notification${unreadCount !== 1 ? 's' : ''}` : 'All caught up!'}
-          </p>
+          <h1>Notifications</h1>
+          <p>{unreadCount > 0 ? `${unreadCount} unread` : 'You are all caught up.'}</p>
         </div>
-        <div className="d-flex gap-2 flex-wrap justify-content-end">
-          {unreadCount > 0 && (
-            <button className="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold" onClick={markAllRead}>
-              <i className="bi bi-check2-all me-1" />Mark all read
-            </button>
-          )}
-          {notifications.length > 0 && (
-            <button className="btn btn-sm btn-outline-danger rounded-pill px-3 fw-bold" onClick={clearAll}>
-              <i className="bi bi-trash me-1" />Clear all
-            </button>
-          )}
+        <div className="d-flex gap-2">
+          {unreadCount > 0 && <button type="button" className="btn-rh btn-rh-outline" onClick={markAllRead}>Mark all read</button>}
+          {notifications.length > 0 && <button type="button" className="btn-rh btn-rh-ghost" onClick={clearAll}>Clear all</button>}
         </div>
-      </div>
+      </header>
 
-      <div className="panel p-0 overflow-hidden">
-        {notifications.length === 0 ? (
-          <div className="text-center py-5">
-            <div className="d-inline-flex align-items-center justify-content-center rounded-circle mb-4" style={{ width: 90, height: 90, background: 'var(--primary-light)' }}>
-              <i className="bi bi-bell fs-1" style={{ color: 'var(--primary)' }} />
-            </div>
-            <h5 className="fw-bold mb-2" style={{ fontFamily: 'Outfit', color: 'var(--secondary)' }}>All caught up!</h5>
-            <p className="text-muted">You have no notifications right now.</p>
-          </div>
-        ) : (
-          <div className="list-group list-group-flush">
-            {notifications.map(n => {
-              const { icon, color, bg } = notificationStyle(n.type)
-              const route = notificationRoute(n.type, user?.role)
-              const isClickable = !!route
-              return (
-                <div
-                  key={n.id}
-                  onClick={() => {
-                    if (!n.read) markRead(n.id)
-                    if (route) navigate(route)
-                  }}
-                  className="list-group-item p-4 border-bottom d-flex gap-3 align-items-start"
-                  style={{
-                    cursor: isClickable ? 'pointer' : n.read ? 'default' : 'pointer',
-                    background: n.read ? 'transparent' : 'var(--primary-light)',
-                    transition: 'background 0.2s',
-                    borderColor: 'var(--border-light)',
-                  }}
-                  onMouseOver={e => { if (isClickable || !n.read) e.currentTarget.style.background = n.read ? '#f8fafc' : '#dbeafe' }}
-                  onMouseOut={e => { e.currentTarget.style.background = n.read ? 'transparent' : 'var(--primary-light)' }}
-                >
-                  <div className="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0" style={{ width: 48, height: 48, background: bg, color }}>
-                    <i className={`bi ${icon} fs-5`} />
-                  </div>
-
-                  <div className="flex-grow-1">
-                    <div className="d-flex justify-content-between align-items-center mb-1">
-                      <h6 className={`mb-0 fw-bold ${!n.read ? 'text-dark' : 'text-secondary'}`}>{n.title}</h6>
-                      <small className="text-muted fw-medium ms-3" style={{ whiteSpace: 'nowrap' }}><span title={new Date(n.createdAt).toLocaleString()}>{timeAgo(n.createdAt)}</span></small>
-                    </div>
-                    <p className={`mb-0 ${!n.read ? 'text-dark' : 'text-muted'}`} style={{ fontSize: '0.95rem' }}>{n.message}</p>
-                    {isClickable && (
-                      <div className="mt-2">
-                        <span style={{ fontSize: '0.78rem', color: 'var(--primary)', fontWeight: 600 }}>
-                          <i className="bi bi-arrow-right me-1" />View details
-                        </span>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="d-flex flex-column align-items-end gap-2 flex-shrink-0">
-                    {!n.read && <span className="bg-primary rounded-circle" style={{ width: 10, height: 10 }} />}
-                    <button type="button" className="btn btn-sm btn-link text-danger p-0" onClick={e => deleteOne(e, n.id)} title="Delete">
-                      <i className="bi bi-trash" />
-                    </button>
-                  </div>
+      {notifications.length === 0 ? (
+        <div className="panel empty">
+          <i className="bi bi-bell" />
+          <h3>Nothing here yet</h3>
+          <p>Answers to requests, messages and rent reminders will appear here.</p>
+        </div>
+      ) : (
+        <div className="rows">
+          {notifications.map(n => {
+            const { icon, color, bg } = notificationStyle(n.type)
+            const route = notificationRoute(n.type, user?.role)
+            const open = () => { if (!n.read) markRead(n.id); if (route) navigate(route) }
+            return (
+              <div key={n.id} className={`notif-item${n.read ? '' : ' unread'}`} role="button" tabIndex={0} onClick={open} onKeyDown={e => e.key === 'Enter' && e.target === e.currentTarget && open()}>
+                <span className="notif-icon" style={{ background: bg, color }}><i className={`bi ${icon}`} /></span>
+                <div className="flex-grow-1">
+                  <div className={n.read ? '' : 'fw-semibold'}>{n.title}</div>
+                  <div style={{ color: 'var(--text-sub)' }}>{n.message}</div>
+                  <span className="muted small" title={new Date(n.createdAt).toLocaleString()}>{timeAgo(n.createdAt)}</span>
                 </div>
-              )
-            })}
-          </div>
-        )}
-      </div>
+                <button type="button" className="icon-btn" onClick={e => deleteOne(e, n.id)} aria-label={`Delete notification: ${n.title}`}><i className="bi bi-x-lg" /></button>
+              </div>
+            )
+          })}
+        </div>
+      )}
     </div>
   )
 }
-

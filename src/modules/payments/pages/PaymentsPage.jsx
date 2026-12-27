@@ -12,10 +12,7 @@ const STATUS = {
   FAILED:   { label: 'Failed',   color: 'danger' },
   REFUNDED: { label: 'Refunded', color: 'secondary' },
 }
-const METHOD = {
-  CASH:  { label: 'Cash',  icon: 'bi-cash-stack' },
-  ESEWA: { label: 'eSewa', icon: 'bi-phone-fill' },
-}
+const METHOD = { ESEWA: 'eSewa', CASH: 'Cash' }
 
 export default function PaymentsPage({ landlord = false }) {
   const [payments, setPayments] = useState([])
@@ -57,75 +54,48 @@ export default function PaymentsPage({ landlord = false }) {
   const received = payments.filter(p => p.paymentStatus === 'SUCCESS').reduce((sum, p) => sum + Number(p.amount || 0), 0)
 
   return (
-    <div className="container py-5 animate-fade-up">
-      <div className="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
+    <div className="container page" style={{ maxWidth: 980 }}>
+      <header className="page-head">
         <div>
-          <h2 className="fw-bolder mb-1" style={{ fontFamily: 'Outfit', color: 'var(--secondary)' }}>
-            {landlord ? 'Payments Received' : 'Payment History'}
-          </h2>
-          <p className="text-muted mb-0">
-            {landlord ? 'Rent paid by your tenants. Confirm cash once you have it in hand.' : 'Your rent payments by cash or eSewa.'}
-          </p>
+          <h1>{landlord ? 'Payments Received' : 'Payments'}</h1>
+          <p>{landlord ? 'Rent paid by your tenants. Confirm cash once you have it in hand.' : 'Every month of rent you have paid, by eSewa or in cash.'}</p>
         </div>
         {payments.length > 0 && (
-          <div className="text-end">
-            <div className="text-muted small">{landlord ? 'Total received' : 'Total paid'}</div>
-            <div className="fw-bolder fs-4" style={{ fontFamily: 'Outfit', color: 'var(--success)' }}>{rupees(received)}</div>
-          </div>
+          <div className="stats mb-0" style={{ gridTemplateColumns: '1fr' }}><div><strong>{rupees(received)}</strong><span>{landlord ? 'Total received' : 'Total paid'}</span></div></div>
         )}
-      </div>
+      </header>
 
       {payments.length === 0 ? (
-        <div className="text-center py-5 panel">
-          <i className="bi bi-wallet2 text-muted mb-3 d-block" style={{ fontSize: '2.5rem' }} />
-          <h5 className="fw-bold">No payments yet</h5>
-          <p className="text-muted">
-            {landlord ? 'Payments appear here when a tenant pays for an approved booking.' : 'After a booking is approved, pay from your bookings page.'}
-          </p>
-          <Link to={landlord ? '/landlord/bookings' : '/student/bookings'} className="btn btn-primary rounded-pill px-4 mt-2">View bookings</Link>
+        <div className="panel empty">
+          <i className="bi bi-receipt" />
+          <h3>No payments yet</h3>
+          <p>{landlord ? 'Payments appear here when a tenant pays for an approved booking.' : 'After a booking is approved, pay from your bookings page.'}</p>
+          <Link to={landlord ? '/landlord/bookings' : '/student/bookings'} className="btn-rh btn-rh-primary">View bookings</Link>
         </div>
       ) : (
-        <div className="d-flex flex-column gap-3">
+        <div className="rows">
           {payments.map(p => {
             const status = STATUS[p.paymentStatus] || STATUS.PENDING
-            const method = METHOD[p.paymentMethod] || { label: p.paymentMethod || 'Other', icon: 'bi-credit-card' }
             const pending = p.paymentStatus === 'PENDING'
-            const canConfirm = landlord && pending && p.paymentMethod === 'CASH'
-            const canRecheck = !landlord && pending && p.paymentMethod === 'ESEWA'
+            const busy = busyId === p.id
             return (
-              <div key={p.id} className="card border-0 shadow-sm p-4" style={{ borderRadius: 'var(--radius-xl)', background: 'var(--bg-surface)' }}>
-                <div className="d-flex flex-wrap justify-content-between align-items-start gap-3">
-                  <div>
-                    <div className="fw-bolder fs-5" style={{ fontFamily: 'Outfit' }}>{rupees(p.amount)}</div>
-                    <div className="fw-semibold" style={{ color: 'var(--text-sub)' }}>
-                      {p.propertyTitle}{landlord && p.payerName && <span className="text-muted fw-normal"> · {p.payerName}</span>}
-                    </div>
-                    <div className="small">Month {p.monthNumber}{p.dueDate && `, due ${formatDay(p.dueDate)}`}</div>
-                    <div className="text-muted small mt-1" style={{ overflowWrap: 'anywhere' }}>
-                      <i className={`bi ${method.icon} me-1`} />{method.label}
-                      {p.transactionReference && <> · Ref: {p.transactionReference}</>}
-                    </div>
+              <div key={p.id} className="row-item flex-wrap">
+                <div className="grow" style={{ flexBasis: 260 }}>
+                  <div className="t">{p.propertyTitle}, month {p.monthNumber}</div>
+                  <div className="muted" style={{ overflowWrap: 'anywhere' }}>
+                    {landlord && p.payerName && `${p.payerName}, `}{METHOD[p.paymentMethod] || p.paymentMethod || 'Other'}{p.paidAt ? `, paid ${new Date(p.paidAt).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' })}` : p.dueDate ? `, due ${formatDay(p.dueDate)}` : ''}
                   </div>
-                  <span className={`badge bg-${status.color}-subtle text-${status.color}-emphasis rounded-pill px-3 py-2`}>{status.label}</span>
+                  {p.transactionReference && <div className="muted small" style={{ overflowWrap: 'anywhere' }}>Reference {p.transactionReference}</div>}
                 </div>
-                <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3">
-                  <span className="text-muted small">
-                    {p.paidAt ? `Paid ${new Date(p.paidAt).toLocaleString()}` : `Started ${new Date(p.createdAt).toLocaleString()}`}
-                  </span>
-                  {canConfirm && (
-                    <button className="btn btn-success btn-sm rounded-pill px-3 fw-bold" disabled={busyId === p.id} onClick={() => handleConfirmCash(p)}>
-                      {busyId === p.id ? 'Saving...' : 'Confirm cash received'}
-                    </button>
-                  )}
-                  {canRecheck && (
-                    <button className="btn btn-outline-primary btn-sm rounded-pill px-3 fw-bold" disabled={busyId === p.id} onClick={() => handleRecheck(p)}>
-                      {busyId === p.id ? 'Checking...' : 'Check with eSewa'}
-                    </button>
-                  )}
-                  {!landlord && pending && p.paymentMethod === 'CASH' && (
-                    <span className="small text-muted">Waiting for the landlord to confirm the cash</span>
-                  )}
-                </div>
+                {landlord && pending && p.paymentMethod === 'CASH' && (
+                  <button type="button" className="btn-rh btn-rh-primary px-3 py-2" disabled={busy} onClick={() => handleConfirmCash(p)}>{busy ? 'Saving...' : 'Confirm cash received'}</button>
+                )}
+                {!landlord && pending && p.paymentMethod === 'ESEWA' && (
+                  <button type="button" className="btn-rh btn-rh-outline px-3 py-2" disabled={busy} onClick={() => handleRecheck(p)}>{busy ? 'Checking...' : 'Check with eSewa'}</button>
+                )}
+                {!landlord && pending && p.paymentMethod === 'CASH' && <span className="muted">Waiting for the landlord to confirm</span>}
+                <span className={`badge-rh badge-rh-${status.color === 'secondary' ? 'muted' : status.color}`}>{status.label}</span>
+                <strong style={{ fontVariantNumeric: 'tabular-nums' }}>{rupees(p.amount)}</strong>
               </div>
             )
           })}
