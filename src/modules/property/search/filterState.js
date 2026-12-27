@@ -75,6 +75,19 @@ export const toRequest = (f, page) => ({
   maxDistanceKm: f.collegeId ? f.maxDistanceKm || EMPTY_FILTERS.maxDistanceKm : undefined,
 })
 
+/** Filters in the form the server stores: only the ones in use, without paging or sorting. */
+export const toSavedFilters = (filters) => {
+  const { page: _page, size: _size, sort: _sort, amenityIds: _ids, ...used } = toRequest(filters, 0)
+  return { ...used, ...(filters.amenityIds.length && { amenityIds: filters.amenityIds }) }
+}
+
+/** The way back: stored filters as the search page uses them. */
+export const fromSavedFilters = ({ south, west, north, east, ...saved }) => ({
+  ...EMPTY_FILTERS,
+  ...Object.fromEntries(Object.entries(saved).map(([key, value]) => [key, Array.isArray(value) ? value : String(value)])),
+  bounds: south == null ? '' : [south, west, north, east].join(','),
+})
+
 export const countFilters = (filters) => [filters.city, filters.type, filters.minPrice || filters.maxPrice, filters.keyword, filters.collegeId,
   filters.gender, filters.minBedrooms, filters.minBathrooms, filters.furnishing, filters.bounds].filter(Boolean).length + filters.amenityIds.length
 

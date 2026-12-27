@@ -1,6 +1,7 @@
 import React, { memo } from 'react'
 import PropertyCard from '@/modules/property/components/PropertyCard'
 import PropertyCardSkeleton from '@/shared/components/PropertyCardSkeleton'
+import { countFilters } from './filterState'
 
 function paginationPages(current, total) {
   if (total <= 7) return Array.from({ length: total }, (_, i) => i)
@@ -33,7 +34,7 @@ const MemoizedPropertyCardWrapper = memo(({ property, isHovered, onHover, cardRe
 })
 
 /** Filters in use, the number of homes, and one page of cards. */
-export default function SearchResults({ properties, filters, colleges, chips, loading, error, totalElements, page, totalPages, hoveredId, onHover, cardRefs, onUpdate, onClear, onRetry, onPage }) {
+export default function SearchResults({ properties, filters, colleges, chips, loading, error, totalElements, page, totalPages, hoveredId, onHover, cardRefs, onUpdate, onClear, onRetry, onPage, onSave }) {
   return (
     <>
       {/* Active filters, shown while the filter panel is closed */}
@@ -59,6 +60,9 @@ export default function SearchResults({ properties, filters, colleges, chips, lo
             {loading ? 'Searching...' : error ? '' : `${totalElements || properties.length} home${(totalElements || properties.length) !== 1 ? 's' : ''} found`}
           </p>
         </div>
+        {countFilters(filters) > 0 && (
+          <button type="button" id="save-search" className="btn-rh btn-rh-outline" onClick={onSave}><i className="bi bi-bell" />Save this search</button>
+        )}
       </div>
 
       {/* Error */}

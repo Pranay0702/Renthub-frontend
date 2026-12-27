@@ -1,14 +1,17 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { errorMessage } from '@/api/axios'
+import { useAuth } from '@/modules/auth/context/AuthContext'
 import { getAmenities, getColleges, searchProperties } from '@/services/propertyService'
 import { useCities } from '@/shared/hooks/useCities'
+import SaveSearchDialog from '../search/SaveSearchDialog'
 import SearchFilters from '../search/SearchFilters'
 import SearchMap from '../search/SearchMap'
 import SearchResults from '../search/SearchResults'
 import { EMPTY_FILTERS, filterChips, parseFiltersFromSearch, toRequest, toSearch } from '../search/filterState'
 
 export default function SearchPage() {
+  const { user } = useAuth()
   const cities = useCities()
   const location = useLocation()
   const navigate = useNavigate()
@@ -22,6 +25,7 @@ export default function SearchPage() {
   const [hoveredId, setHoveredId] = useState(null)
   const [showFilters, setShowFilters] = useState(false)
   const [mapView, setMapView] = useState(true) // small screens show either the map or the list
+  const [savingSearch, setSavingSearch] = useState(false)
   const [colleges, setColleges] = useState([])
   const [amenityList, setAmenityList] = useState([])
   const [filters, setFilters] = useState(() => parseFiltersFromSearch(location.search))
@@ -100,6 +104,10 @@ export default function SearchPage() {
     cardRefs.current[id]?.scrollIntoView({ behavior: 'smooth', block: 'center' })
   }, [])
 
+  // After signing in, come back to this search
+  const saveSearch = () => (user ? setSavingSearch(true) : navigate('/login', { state: { from: location } }))
+  const chips = filterChips(filters, colleges, amenityList)
+
   return (
     <div style={{ height: 'calc(100vh - 65px)', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
       <SearchFilters
@@ -118,10 +126,11 @@ export default function SearchPage() {
           <div className="p-3 p-md-4">
             <SearchResults
               properties={properties} filters={filters} colleges={colleges}
-              chips={showFilters ? [] : filterChips(filters, colleges, amenityList)}
+              chips={showFilters ? [] : chips}
               loading={loading} error={error} totalElements={totalElements} page={page} totalPages={totalPages}
               hoveredId={hoveredId} onHover={setHoveredId} cardRefs={cardRefs}
               onUpdate={update} onClear={clearFilters} onRetry={retry} onPage={next => goTo(next, filters)}
+              onSave={saveSearch}
             />
           </div>
         </div>
@@ -145,6 +154,10 @@ export default function SearchPage() {
           </div>
         </div>
       </div>
+
+      {savingSearch && (
+        <SaveSearchDialog filters={filters} suggestedName={chips.map(chip => chip.text).join(', ')} onClose={() => setSavingSearch(false)} />
+      )}
     </div>
   )
 }

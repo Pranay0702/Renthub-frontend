@@ -42,7 +42,7 @@ export default function StudentDashboard() {
     Promise.allSettled([
       getMyBookings().then(setBookings),
       getUnreadMessageCount().then(setUnread),
-      getFavorites().then(list => setFavorites(list.map(mapFavorite).filter(Boolean))),
+      getFavorites().then(list => setFavorites(list.map(mapFavorite))),
       getStudentAnalytics().then(setAnalytics),
       getRecommendations().then(setRecommended),
       getNotifications().then(setNotifications),
