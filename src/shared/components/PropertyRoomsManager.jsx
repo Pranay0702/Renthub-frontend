@@ -70,7 +70,7 @@ export default function PropertyRoomsManager({ propertyId, onRoomsChange }) {
             onChange={e => setForm(f => ({ ...f, rentAmount: e.target.value }))} />
         </div>
         <div className="col-md-2">
-          <button type="button" onClick={addRoom} className="btn btn-primary w-100 rounded-pill">Add</button>
+          <button type="button" onClick={addRoom} className="btn btn-primary w-100">Add</button>
         </div>
       </div>
       {rooms.length === 0 ? (
@@ -86,7 +86,7 @@ export default function PropertyRoomsManager({ propertyId, onRoomsChange }) {
                   Rs. {Number(r.effectiveRent || r.rentAmount || 0).toLocaleString()}/mo · {r.availabilityStatus}
                 </div>
               </div>
-              <button type="button" className="btn btn-sm btn-outline-danger rounded-pill" onClick={() => removeRoom(r.id)}>
+              <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => removeRoom(r.id)}>
                 Remove
               </button>
             </div>

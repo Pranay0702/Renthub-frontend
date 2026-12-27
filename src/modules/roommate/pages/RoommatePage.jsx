@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useCallback } from 'react'
+import Avatar from '@/shared/components/Avatar'
 import { Link, useNavigate } from 'react-router-dom'
-import { errorMessage, smallImage } from '@/api/axios'
+import { errorMessage, } from '@/api/axios'
 import { deleteRoommateProfile, getRoommateMatches, getRoommateProfile, saveRoommateProfile } from '@/services/roommateService'
 import { notifySuccess, notifyError } from '@/shared/utils/toast'
 import { useCities } from '@/shared/hooks/useCities'
-import { initials, rupees, titleCase } from '@/shared/utils/format'
+import { rupees, titleCase } from '@/shared/utils/format'
 
 const GENDERS = [['ANY', 'Any gender'], ['MALE', 'Male'], ['FEMALE', 'Female']]
 const EMPTY = { budgetMin: '', budgetMax: '', preferredCity: '', genderPreference: 'ANY', lifestyleNotes: '' }
@@ -93,52 +94,58 @@ export default function RoommatePage() {
   if (loading) return <div className="spinner-overlay"><div className="spinner-rh" /></div>
 
   return (
-    <div className="container py-5 animate-fade-up" style={{ maxWidth: 900 }}>
-      <h2 className="fw-bolder mb-1" style={{ fontFamily: 'Outfit', color: 'var(--secondary)' }}>Roommate Finder</h2>
-      <p className="text-muted mb-4">Find students with a similar budget and location</p>
+    <div className="container page">
+      <header className="page-head">
+        <div>
+          <h1>Roommate Finder</h1>
+          <p>Students with a similar budget and city, best match first.</p>
+        </div>
+      </header>
 
-      <div className="panel p-4 mb-4">
-        <h5 className="fw-bold mb-3">Your preferences</h5>
+      <div className="mates">
+      <div className="panel p-4 mates-form">
+        <h2 className="h5 fw-bold mb-3">Your preferences</h2>
         <form onSubmit={handleSave}>
           <div className="row g-3">
-            <div className="col-md-6">
-              <label className="form-label small fw-bold" htmlFor="rm-city">Preferred city</label>
+            <div className="col-6">
+              <label className="form-label" htmlFor="rm-city">City</label>
               <select id="rm-city" className="form-select" value={form.preferredCity} onChange={set('preferredCity')}>
                 <option value="">Any city</option>
                 {[...new Set([...cities, form.preferredCity])].filter(Boolean).map(c => <option key={c} value={c}>{c}</option>)}
               </select>
             </div>
-            <div className="col-md-6">
-              <label className="form-label small fw-bold" htmlFor="rm-gender">Gender preference</label>
+            <div className="col-6">
+              <label className="form-label" htmlFor="rm-gender">Live with</label>
               <select id="rm-gender" className="form-select" value={form.genderPreference} onChange={set('genderPreference')}>
                 {GENDERS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select>
             </div>
-            <div className="col-md-6">
-              <label className="form-label small fw-bold" htmlFor="rm-min">Minimum budget (Rs. per month)</label>
+            <div className="col-6">
+              <label className="form-label" htmlFor="rm-min">Rent from (Rs.)</label>
               <input id="rm-min" type="number" min="0" className={`form-control ${budgetError ? 'is-invalid' : ''}`} value={form.budgetMin} onChange={set('budgetMin')} />
               {budgetError && <div className="invalid-feedback">{budgetError}</div>}
             </div>
-            <div className="col-md-6">
-              <label className="form-label small fw-bold" htmlFor="rm-max">Maximum budget (Rs. per month)</label>
+            <div className="col-6">
+              <label className="form-label" htmlFor="rm-max">Rent up to (Rs.)</label>
               <input id="rm-max" type="number" min="0" className="form-control" value={form.budgetMax} onChange={set('budgetMax')} />
             </div>
             <div className="col-12">
-              <label className="form-label small fw-bold" htmlFor="rm-notes">Lifestyle notes</label>
+              <label className="form-label" htmlFor="rm-notes">Lifestyle notes</label>
               <textarea id="rm-notes" className="form-control" rows={3} maxLength={2000} value={form.lifestyleNotes} onChange={set('lifestyleNotes')} placeholder="Study habits, cleanliness, sleep schedule..." />
             </div>
           </div>
           <div className="d-flex gap-2 mt-3">
-            <button type="submit" className="btn btn-primary rounded-pill px-4" disabled={saving || Boolean(budgetError)}>
+            <button type="submit" className="btn-rh btn-rh-primary" disabled={saving || Boolean(budgetError)}>
               {saving ? 'Saving...' : 'Save profile'}
             </button>
-            {hasProfile && <button type="button" className="btn btn-link text-danger" onClick={handleRemove}>Remove my profile</button>}
+            {hasProfile && <button type="button" className="btn-rh btn-rh-ghost text-danger" onClick={handleRemove}>Remove my profile</button>}
           </div>
         </form>
       </div>
 
-      <div className="d-flex justify-content-between align-items-center mb-3">
-        <h5 className="fw-bold mb-0">Potential matches</h5>
+      <div>
+      <div className="sec-head align-items-center">
+        <h2>Potential matches</h2>
         <select className="form-select form-select-sm" style={{ width: 180 }} aria-label="Filter matches by city" value={cityFilter} onChange={e => setCityFilter(e.target.value)}>
           <option value="">All cities</option>
           {cities.map(c => <option key={c} value={c}>{c}</option>)}
@@ -146,39 +153,32 @@ export default function RoommatePage() {
       </div>
 
       {matches.length === 0 ? (
-        <div className="text-center py-4 text-muted">
+        <div className="panel empty muted">
           {cityFilter ? `No students are looking in ${cityFilter} yet.` : hasProfile ? 'No matches yet. Check back later.' : 'No matches yet. Save your profile so others can find you.'}
         </div>
       ) : (
-        <div className="row g-3">
+        <div className="rows">
           {matches.map(m => (
-            <div key={m.userId} className="col-md-6">
-              <div className="card border-0 shadow-sm p-4 h-100" style={{ borderRadius: 'var(--radius-xl)', background: 'var(--bg-surface)' }}>
-                <div className="d-flex align-items-center gap-3 mb-2">
-                  <div className="rounded-circle bg-primary text-white d-flex align-items-center justify-content-center fw-bold overflow-hidden flex-shrink-0" style={{ width: 44, height: 44 }}>
-                    {m.profileImage ? <img {...smallImage(m.profileImage)} alt="" className="w-100 h-100 object-fit-cover" /> : initials(m.fullName)}
-                  </div>
-                  <div className="flex-grow-1">
-                    <Link to={`/users/${m.userId}/profile`} className="fw-bold">{m.fullName}</Link>
-                    {m.verified && <i className="bi bi-patch-check-fill text-success ms-1" title="Verified student" />}
-                    <div className="small text-muted">{[m.collegeName, m.preferredCity].filter(Boolean).join(' · ') || 'City not given'}</div>
-                  </div>
-                  {hasProfile && m.matchScore != null && (
-                    <span className="badge rounded-pill bg-success-subtle text-success-emphasis px-3 py-2">{m.matchScore}% match</span>
-                  )}
+            <div key={m.userId} className="row-item align-items-start py-4">
+              <Avatar name={m.fullName} image={m.profileImage} size={56} />
+              <div className="grow">
+                <div className="d-flex flex-wrap align-items-center gap-2">
+                  <Link to={`/users/${m.userId}/profile`} className="fw-semibold text-reset fs-5">{m.fullName}</Link>
+                  {m.verified && <i className="bi bi-patch-check-fill text-success" title="Verified student" />}
+                  {hasProfile && m.matchScore != null && <span className="badge-rh badge-rh-success">{m.matchScore}% match</span>}
                 </div>
-                <p className="small text-muted mb-2">
-                  {budgetText(m)}{m.genderPreference && m.genderPreference !== 'ANY' && <> · Prefers {titleCase(m.genderPreference)}</>}
-                </p>
-                {m.lifestyleNotes && <p className="small mb-3">{m.lifestyleNotes}</p>}
-                <button className="btn btn-outline-primary btn-sm rounded-pill mt-auto align-self-start px-3" onClick={() => openChat(m)}>
-                  <i className="bi bi-chat-dots me-1" />Message
-                </button>
+                <div className="muted">
+                  {[m.collegeName, m.preferredCity, budgetText(m), m.genderPreference && m.genderPreference !== 'ANY' && `Prefers ${titleCase(m.genderPreference)}`].filter(Boolean).join(', ')}
+                </div>
+                {m.lifestyleNotes && <p className="mt-2 mb-0" style={{ color: 'var(--text-sub)' }}>{m.lifestyleNotes}</p>}
               </div>
+              <button type="button" className="btn-rh btn-rh-outline px-3 py-2" onClick={() => openChat(m)} aria-label={`Message ${m.fullName}`}><i className="bi bi-chat-dots" /><span className="d-none d-sm-inline">Message</span></button>
             </div>
           ))}
         </div>
       )}
+      </div>
+      </div>
     </div>
   )
 }

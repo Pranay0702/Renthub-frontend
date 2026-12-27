@@ -50,16 +50,16 @@ export default function ConfirmDialog({
             >
               <i className={`bi ${variant === 'danger' ? 'bi-exclamation-triangle-fill' : 'bi-shield-check'}`} />
             </span>
-            <h5 className="fw-bolder mb-0" style={{ fontFamily: 'Outfit', color: 'var(--text-main)' }}>{title}</h5>
+            <h5 className="fw-bold mb-0" style={{ fontFamily: 'Outfit', color: 'var(--text-main)' }}>{title}</h5>
           </div>
           <p className="text-muted mb-0 ps-1" style={{ fontSize: '0.95rem', lineHeight: 1.5 }}>{message}</p>
           {children && <div className="mt-3">{children}</div>}
         </div>
         <div className="d-flex gap-2 justify-content-end p-4 pt-3">
-          <button type="button" className="btn btn-light rounded-pill px-4 fw-semibold" disabled={loading} onClick={onCancel}>
+          <button type="button" className="btn btn-light px-4 fw-semibold" disabled={loading} onClick={onCancel}>
             {cancelLabel}
           </button>
-          <button type="button" className={`btn ${confirmClass} rounded-pill px-4 fw-bold`} disabled={loading} onClick={onConfirm}>
+          <button type="button" className={`btn ${confirmClass} px-4 fw-bold`} disabled={loading} onClick={onConfirm}>
             {loading ? <><span className="spinner-border spinner-border-sm me-2" />Please wait…</> : confirmLabel}
           </button>
         </div>

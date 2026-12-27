@@ -95,11 +95,11 @@ export default function AvailabilityCalendar({ slots = [], editable = false, onS
                   }}
                   title={day.date + (day.isPast ? ' (Past)' : '')}
                 >
-                  <div className="fw-bold" style={{ fontSize: '0.62rem', opacity: 0.8, textTransform: 'uppercase', letterSpacing: '0.5px' }}>{day.weekday}</div>
-                  <div className="fw-bolder" style={{ fontSize: '1.05rem', fontFamily: 'Outfit' }}>
+                  <div className="fw-bold" style={{ fontSize: '0.84rem', opacity: 0.8 }}>{day.weekday}</div>
+                  <div className="fw-bold" style={{ fontSize: '1.05rem', fontFamily: 'Outfit' }}>
                     {day.label}
                     {day.label === 1 && (
-                      <span style={{ fontSize: '0.65rem', marginLeft: 2, color: 'var(--text-muted)' }}>{day.monthLabel}</span>
+                      <span style={{ fontSize: '0.84rem', marginLeft: 2, color: 'var(--text-muted)' }}>{day.monthLabel}</span>
                     )}
                   </div>
                 </button>

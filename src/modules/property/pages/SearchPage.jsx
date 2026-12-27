@@ -186,7 +186,7 @@ const MemoizedMarker = memo(({ property, isHovered, onHover, onClick, onNavigate
             </div>
           </div>
           <div style={{ padding: '12px 16px' }}>
-            <div style={{ fontWeight: 800, color: 'var(--primary)', fontSize: 16, marginBottom: 4, fontFamily: 'Outfit' }}>
+            <div style={{ fontWeight: 700, color: 'var(--primary)', fontSize: 16, marginBottom: 4, fontFamily: 'Outfit' }}>
               Rs. {Number(property.pricePerMonth).toLocaleString()}
               <span style={{ fontWeight: 500, color: 'var(--text-muted)', fontSize: 12 }}>/mo</span>
             </div>
@@ -210,7 +210,7 @@ const MemoizedMarker = memo(({ property, isHovered, onHover, onClick, onNavigate
 const MemoizedPropertyCardWrapper = memo(({ property, isHovered, onHover, cardRefCallback }) => {
   return (
     <div
-      className="col-12 col-sm-6 animate-fade-up"
+      className="col-12 col-sm-6"
       ref={cardRefCallback}
       onMouseEnter={() => onHover(property.id)}
       onMouseLeave={() => onHover(null)}
@@ -374,7 +374,7 @@ export default function SearchPage() {
   const handleHover = useCallback((id) => { setHoveredId(id) }, [])
 
   return (
-    <div style={{ height: 'calc(100vh - 70px)', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+    <div style={{ height: 'calc(100vh - 65px)', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
 
       {/* ── TOP SEARCH BAR (premium design) ── */}
       <div
@@ -391,7 +391,7 @@ export default function SearchPage() {
                 <input
                   type="text"
                   className="form-control"
-                  style={{ fontSize: '0.9rem', height: 44, fontWeight: 500, paddingLeft: '2.75rem', borderRadius: 'var(--r-pill)' }}
+                  style={{ paddingLeft: '2.75rem' }}
                   placeholder="City, area or keyword"
                   name="keyword" value={filters.keyword} onChange={handleChange}
                 />
@@ -400,20 +400,20 @@ export default function SearchPage() {
               {/* City */}
               <select
                 className="form-select form-select-bar"
-                style={{ width: 'auto', minWidth: 140, fontSize: '0.9rem', height: 44, fontWeight: 500, borderRadius: 'var(--r-pill)' }}
+                style={{ width: 'auto', minWidth: 140 }}
                 name="city" value={filters.city} onChange={handleChange}
               >
-                <option value="">Any City</option>
+                <option value="">Any city</option>
                 {[...new Set([...cities.map(c => c.name), filters.city])].filter(Boolean).map(c => <option key={c} value={c}>{c}</option>)}
               </select>
 
               {/* Type */}
               <select
                 className="form-select form-select-bar"
-                style={{ width: 'auto', minWidth: 140, fontSize: '0.9rem', height: 44, fontWeight: 500, borderRadius: 'var(--r-pill)' }}
+                style={{ width: 'auto', minWidth: 140 }}
                 name="type" value={filters.type} onChange={handleChange}
               >
-                <option value="">Any Type</option>
+                <option value="">Any type</option>
                 {TYPES.map(t => <option key={t} value={t}>{t.charAt(0) + t.slice(1).toLowerCase()}</option>)}
               </select>
 
@@ -421,49 +421,40 @@ export default function SearchPage() {
               <button
                 type="button"
                 onClick={() => setShowFilters(s => !s)}
-                className={`btn rounded-pill d-flex align-items-center gap-2 ${showFilters || hasFilters ? 'btn-primary' : 'btn-rh-outline px-4'}`}
-                style={{
-                  height: 44,
-                  fontSize: '0.9rem',
-                  fontWeight: 600,
-                  whiteSpace: 'nowrap',
-                  background: showFilters || hasFilters ? '' : 'var(--bg-elevated)',
-                  color: showFilters || hasFilters ? '#fff' : 'var(--text-sub)',
-                  border: showFilters || hasFilters ? '1px solid transparent' : '1px solid var(--border-light)'
-                }}
+                aria-expanded={showFilters}
+                className={`btn-rh ${hasFilters ? 'btn-rh-primary' : 'btn-rh-outline'}`}
               >
                 <i className="bi bi-sliders2" />
                 Filters
                 {hasFilters && (
-                  <span className="badge bg-white text-primary rounded-pill ms-1" style={{ fontSize: '0.75rem' }}>
+                  <span className="badge bg-white text-primary rounded-pill ms-1" style={{ fontSize: '0.84rem' }}>
                     {filterCount}
                   </span>
                 )}
               </button>
 
               {/* Search */}
-              <button type="submit" className="btn-rh btn-rh-primary rounded-pill px-4 ms-1 shadow-sm" style={{ height: 44, fontSize: '0.9rem' }}>
+              <button type="submit" className="btn-rh btn-rh-primary">
                 Search
               </button>
 
               {/* Sort */}
               <select
-                className="form-select form-select-bar rounded-pill d-none d-md-block ms-auto"
-                style={{ width: 'auto', minWidth: 160, fontSize: '0.9rem', height: 44, fontWeight: 500, backgroundColor: 'var(--bg-elevated)', color: 'var(--text-main)', borderColor: 'var(--border-light)' }}
+                className="form-select form-select-bar d-none d-md-block ms-auto"
+                style={{ width: 'auto', minWidth: 160 }}
                 name="sort" value={filters.sort}
                 onChange={handleChange}
               >
-                <option value="newest">Newest First</option>
-                <option value="price_asc">Price: Low → High</option>
-                <option value="price_desc">Price: High → Low</option>
+                <option value="newest">Newest first</option>
+                <option value="price_asc">Lowest rent first</option>
+                <option value="price_desc">Highest rent first</option>
               </select>
 
               {/* Mobile: toggle map/list */}
               <button
                 type="button"
                 onClick={() => setMapView(v => !v)}
-                className="btn btn-rh-outline rounded-pill d-lg-none ms-auto"
-                style={{ height: 44, fontSize: '0.9rem', fontWeight: 600, padding: '0 1rem', background: 'var(--bg-elevated)', color: 'var(--text-main)', borderColor: 'var(--border-light)' }}
+                className="btn-rh btn-rh-outline d-lg-none ms-auto"
               >
                 <i className={`bi bi-${mapView ? 'list-ul' : 'map-fill'} me-2`} />
                 {mapView ? 'List' : 'Map'}
@@ -478,21 +469,14 @@ export default function SearchPage() {
 
                 {/* Type quick-select pills */}
                 <div>
-                  <label className="text-muted fw-bold d-block mb-2" style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Type</label>
+                  <label className="form-label d-block">Type</label>
                   <div className="d-flex gap-2">
                     {['', ...TYPES].map(t => (
                       <button
                         key={t}
                         type="button"
                         onClick={() => update({ type: t })}
-                        className={`btn btn-sm rounded-pill fw-bold ${filters.type === t ? 'btn-primary' : ''}`}
-                        style={{
-                          fontSize: '0.85rem',
-                          padding: '0.4rem 1.1rem',
-                          background: filters.type === t ? '' : 'var(--bg-elevated)',
-                          color: filters.type === t ? '#fff' : 'var(--text-sub)',
-                          border: filters.type === t ? '1px solid transparent' : '1px solid var(--border-light)'
-                        }}
+                        className="chip" aria-pressed={filters.type === t}
                       >
                         {t === '' ? 'All' : t.charAt(0) + t.slice(1).toLowerCase()}
                       </button>
@@ -502,46 +486,46 @@ export default function SearchPage() {
 
                 {/* Price range */}
                 <div>
-                  <label className="text-muted fw-bold d-block mb-2" style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Price Range (Rs.)</label>
+                  <label className="form-label d-block">Rent a month (Rs.)</label>
                   <div className="d-flex align-items-center gap-2">
                     <input
                       type="number" className="form-control" min="0" placeholder="Min"
                       name="minPrice" value={filters.minPrice} onChange={handleChange}
-                      style={{ width: 110, fontSize: '0.9rem', height: 40, background: 'var(--bg-elevated)', color: 'var(--text-main)', borderColor: 'var(--border-light)' }}
+                      style={{ width: 110 }}
                     />
                     <span className="text-muted fw-bold">–</span>
                     <input
                       type="number" className="form-control" min="0" placeholder="Max"
                       name="maxPrice" value={filters.maxPrice} onChange={handleChange}
-                      style={{ width: 110, fontSize: '0.9rem', height: 40, background: 'var(--bg-elevated)', color: 'var(--text-main)', borderColor: 'var(--border-light)' }}
+                      style={{ width: 110 }}
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label htmlFor="filter-minBedrooms" className="text-muted fw-bold d-block mb-2" style={{ fontSize: '0.75rem', textTransform: 'uppercase' }}>Bedrooms</label>
-                  <select id="filter-minBedrooms" className="form-select form-select-bar" style={{ maxWidth: 200, height: 40, backgroundColor: 'var(--bg-elevated)', color: 'var(--text-main)', borderColor: 'var(--border-light)' }} name="minBedrooms" value={filters.minBedrooms} onChange={handleChange}>
+                  <label htmlFor="filter-minBedrooms" className="form-label d-block">Bedrooms</label>
+                  <select id="filter-minBedrooms" className="form-select form-select-bar" style={{ maxWidth: 200 }} name="minBedrooms" value={filters.minBedrooms} onChange={handleChange}>
                     <option value="">Any</option>
                     {[1, 2, 3, 4, 5].map(n => <option key={n} value={n}>{n}+</option>)}
                   </select>
                 </div>
                 <div>
-                  <label htmlFor="filter-minBathrooms" className="text-muted fw-bold d-block mb-2" style={{ fontSize: '0.75rem', textTransform: 'uppercase' }}>Bathrooms</label>
-                  <select id="filter-minBathrooms" className="form-select form-select-bar" style={{ maxWidth: 200, height: 40, backgroundColor: 'var(--bg-elevated)', color: 'var(--text-main)', borderColor: 'var(--border-light)' }} name="minBathrooms" value={filters.minBathrooms} onChange={handleChange}>
+                  <label htmlFor="filter-minBathrooms" className="form-label d-block">Bathrooms</label>
+                  <select id="filter-minBathrooms" className="form-select form-select-bar" style={{ maxWidth: 200 }} name="minBathrooms" value={filters.minBathrooms} onChange={handleChange}>
                     <option value="">Any</option>
                     {[1, 2, 3, 4, 5].map(n => <option key={n} value={n}>{n}+</option>)}
                   </select>
                 </div>
                 <div>
-                  <label htmlFor="filter-furnishing" className="text-muted fw-bold d-block mb-2" style={{ fontSize: '0.75rem', textTransform: 'uppercase' }}>Furnishing</label>
-                  <select id="filter-furnishing" className="form-select form-select-bar" style={{ maxWidth: 200, height: 40, backgroundColor: 'var(--bg-elevated)', color: 'var(--text-main)', borderColor: 'var(--border-light)' }} name="furnishing" value={filters.furnishing} onChange={handleChange}>
+                  <label htmlFor="filter-furnishing" className="form-label d-block">Furnishing</label>
+                  <select id="filter-furnishing" className="form-select form-select-bar" style={{ maxWidth: 200 }} name="furnishing" value={filters.furnishing} onChange={handleChange}>
                     <option value="">Any</option>
                     {FURNISHING.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                   </select>
                 </div>
                 <div>
-                  <label className="text-muted fw-bold d-block mb-2" style={{ fontSize: '0.75rem', textTransform: 'uppercase' }}>Gender preference</label>
-                  <select className="form-select form-select-bar" style={{ maxWidth: 200, height: 40, backgroundColor: 'var(--bg-elevated)', color: 'var(--text-main)', borderColor: 'var(--border-light)' }}
+                  <label className="form-label d-block">Gender preference</label>
+                  <select className="form-select form-select-bar" style={{ maxWidth: 200 }}
                     name="gender" value={filters.gender} onChange={handleChange}>
                     <option value="">Any</option>
                     <option value="ANY">Open to all</option>
@@ -551,7 +535,7 @@ export default function SearchPage() {
                 </div>
 
                 <div>
-                  <label className="text-muted fw-bold d-block mb-2" style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Quick Price</label>
+                  <label className="form-label d-block">Common ranges</label>
                   <div className="d-flex gap-2 flex-wrap">
                     {[
                       { label: 'Under 5k', min: '', max: '5000' },
@@ -562,14 +546,7 @@ export default function SearchPage() {
                       <button
                         key={r.label} type="button"
                         onClick={() => update({ minPrice: r.min, maxPrice: r.max })}
-                        className={`btn btn-sm rounded-pill fw-bold ${filters.minPrice === r.min && filters.maxPrice === r.max ? 'btn-primary' : ''}`}
-                        style={{
-                          fontSize: '0.85rem',
-                          padding: '0.4rem 1.1rem',
-                          background: filters.minPrice === r.min && filters.maxPrice === r.max ? '' : 'var(--bg-elevated)',
-                          color: filters.minPrice === r.min && filters.maxPrice === r.max ? '#fff' : 'var(--text-sub)',
-                          border: filters.minPrice === r.min && filters.maxPrice === r.max ? '1px solid transparent' : '1px solid var(--border-light)'
-                        }}
+                        className="chip" aria-pressed={filters.minPrice === r.min && filters.maxPrice === r.max}
                       >
                         {r.label}
                       </button>
@@ -578,14 +555,14 @@ export default function SearchPage() {
                 </div>
 
                 <div>
-                  <label className="text-muted fw-bold d-block mb-2" style={{ fontSize: '0.75rem', textTransform: 'uppercase' }}>Near college</label>
+                  <label className="form-label d-block">Near college</label>
                   <div className="d-flex gap-2 align-items-center flex-wrap">
-                    <select className="form-select form-select-bar" style={{ minWidth: 220, height: 40, backgroundColor: 'var(--bg-elevated)', color: 'var(--text-main)', borderColor: 'var(--border-light)' }}
+                    <select className="form-select form-select-bar" style={{ minWidth: 220 }}
                       name="collegeId" value={filters.collegeId} onChange={handleChange}>
                       <option value="">Any college</option>
                       {colleges.map(c => <option key={c.id} value={String(c.id)}>{c.name}</option>)}
                     </select>
-                    <input type="number" className="form-control" style={{ width: 90, height: 40, background: 'var(--bg-elevated)', color: 'var(--text-main)', borderColor: 'var(--border-light)' }}
+                    <input type="number" className="form-control" style={{ width: 90 }}
                       name="maxDistanceKm" value={filters.maxDistanceKm} onChange={handleChange} min="1" max="50" title="Max km" />
                     <span className="text-muted small">km radius</span>
                   </div>
@@ -593,18 +570,11 @@ export default function SearchPage() {
 
                 {amenityList.length > 0 && (
                   <div className="w-100">
-                    <label className="text-muted fw-bold d-block mb-2" style={{ fontSize: '0.75rem', textTransform: 'uppercase' }}>Amenities</label>
+                    <label className="form-label d-block">Amenities</label>
                     <div className="d-flex flex-wrap gap-2">
                       {amenityList.map(a => (
                         <button key={a.id} type="button" onClick={() => toggleAmenity(a.id)}
-                          className={`btn btn-sm rounded-pill fw-medium ${filters.amenityIds.includes(a.id) ? 'btn-primary' : ''}`}
-                          style={{
-                            background: filters.amenityIds.includes(a.id) ? '' : 'var(--bg-elevated)',
-                            color: filters.amenityIds.includes(a.id) ? '#fff' : 'var(--text-sub)',
-                            border: filters.amenityIds.includes(a.id) ? '1px solid transparent' : '1px solid var(--border-light)',
-                            padding: '0.35rem 0.95rem',
-                            fontSize: '0.8rem'
-                          }}
+                          className="chip" aria-pressed={filters.amenityIds.includes(a.id)}
                         >
                           {a.name}
                         </button>
@@ -615,9 +585,8 @@ export default function SearchPage() {
 
                 {hasFilters && (
                   <button type="button" onClick={clearFilters}
-                    className="btn btn-ghost-danger btn-sm rounded-pill ms-auto fw-bold"
-                    style={{ fontSize: '0.85rem' }}>
-                    <i className="bi bi-x-circle me-1" /> Clear Filters
+                    className="btn-rh btn-rh-ghost ms-auto">
+                    <i className="bi bi-x-circle me-1" /> Clear filters
                   </button>
                 )}
               </div>
@@ -643,7 +612,7 @@ export default function SearchPage() {
                   <button key={i} type="button" onClick={() => update(chip.clear)} aria-label={`Remove filter ${chip.text}`}
                     className="badge rounded-pill px-3 py-2"
                     style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-light)', color: 'var(--text-sub)', fontSize: '0.82rem', fontWeight: 600 }}>
-                    {chip.icon && <i className={`bi ${chip.icon} me-1`} />}{chip.text}<i className="bi bi-x-lg ms-2" style={{ fontSize: '0.65rem' }} />
+                    {chip.icon && <i className={`bi ${chip.icon} me-1`} />}{chip.text}<i className="bi bi-x-lg ms-2" style={{ fontSize: '0.84rem' }} />
                   </button>
                 ))}
               </div>
@@ -652,11 +621,11 @@ export default function SearchPage() {
             {/* Result count + city heading */}
             <div className="d-flex justify-content-between align-items-center mb-4">
               <div>
-                <h4 style={{ fontFamily: 'Outfit', fontWeight: 800, color: 'var(--text-main)', fontSize: '1.8rem', margin: '0 0 0.25rem' }}>
-                  {filters.city ? `Rentals in ${filters.city}` : filters.bounds ? 'Rentals in this area' : 'Explore Rentals'}
+                <h4 style={{ fontFamily: 'Outfit', fontWeight: 700, color: 'var(--text-main)', fontSize: '1.7rem', margin: '0 0 0.15rem' }}>
+                  {filters.city ? `Homes in ${filters.city}` : filters.bounds ? 'Homes in this area' : 'Homes to rent'}
                 </h4>
                 <p style={{ color: 'var(--text-muted)', margin: 0, fontWeight: 500, fontSize: '0.92rem' }}>
-                  {loading ? 'Searching...' : error ? '' : `${totalElements || properties.length} propert${(totalElements || properties.length) !== 1 ? 'ies' : 'y'} found`}
+                  {loading ? 'Searching...' : error ? '' : `${totalElements || properties.length} home${(totalElements || properties.length) !== 1 ? 's' : ''} found`}
                 </p>
               </div>
             </div>
@@ -695,7 +664,7 @@ export default function SearchPage() {
                 </div>
                 {filters.collegeId ? (
                   <>
-                    <h4 style={{ fontFamily: 'Outfit', fontWeight: 800, color: 'var(--secondary)' }}>
+                    <h4 style={{ fontFamily: 'Outfit', fontWeight: 700, color: 'var(--secondary)' }}>
                       No rentals within {filters.maxDistanceKm} km
                     </h4>
                     <p className="text-muted mb-4" style={{ fontSize: '1.05rem', maxWidth: 420, margin: '0 auto 1.5rem' }}>
@@ -706,11 +675,11 @@ export default function SearchPage() {
                   </>
                 ) : (
                   <>
-                    <h4 style={{ fontFamily: 'Outfit', fontWeight: 800, color: 'var(--secondary)' }}>No matches found</h4>
+                    <h4 style={{ fontFamily: 'Outfit', fontWeight: 700, color: 'var(--secondary)' }}>No matches found</h4>
                     <p className="text-muted mb-4" style={{ fontSize: '1.1rem' }}>We couldn't find any properties matching your current filters.</p>
                   </>
                 )}
-                <button className="btn-rh btn-rh-outline rounded-pill px-4" onClick={clearFilters}>
+                <button className="btn-rh btn-rh-outline px-4" onClick={clearFilters}>
                   Clear all filters
                 </button>
               </div>
@@ -810,15 +779,15 @@ export default function SearchPage() {
                     onClick={e => L.DomEvent.stopPropagation(e)}
                     onDoubleClick={e => L.DomEvent.stopPropagation(e)}
                   >
-                    <div style={{ fontWeight: 800, fontFamily: 'Outfit', color: 'var(--primary)', fontSize: '0.95rem', marginBottom: '4px' }}>
+                    <div style={{ fontWeight: 700, fontFamily: 'Outfit', color: 'var(--primary)', fontSize: '0.95rem', marginBottom: '4px' }}>
                       <i className="bi bi-mortarboard-fill me-1" />
                       {c.name}
                     </div>
-                    <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: '8px' }}>{c.city}</div>
+                    <div style={{ fontSize: '0.84rem', color: 'var(--text-muted)', marginBottom: '8px' }}>{c.city}</div>
                     <button
                       type="button"
-                      className="btn btn-sm btn-primary w-100 rounded-pill px-3 fw-bold"
-                      style={{ fontSize: '0.78rem' }}
+                      className="btn btn-sm btn-primary w-100 px-3 fw-bold"
+                      style={{ fontSize: '0.84rem' }}
                       onMouseDown={e => {
                         L.DomEvent.stopPropagation(e)
                         e.preventDefault()
@@ -839,13 +808,13 @@ export default function SearchPage() {
 
           {/* ── Map overlay: count and "search this area" ── */}
           <div className="position-absolute d-flex align-items-center gap-2" style={{ top: 20, left: 20, zIndex: 1000 }}>
-            <div className="px-3 py-2 rounded-pill shadow-sm fw-bold"
+            <div className="px-3 py-2 rounded-pill fw-bold"
               style={{ background: 'var(--bg-surface)', fontSize: '0.85rem', color: 'var(--text-main)', border: '1px solid var(--border-light)' }}>
               {loading ? 'Searching...' : visibleCount === mapped.length ? `${visibleCount} on map` : `${visibleCount} of ${mapped.length} on map`}
             </div>
             {mapMoved && mapBounds && (
               <button type="button" id="search-this-area" onClick={searchThisArea}
-                className="btn btn-dark rounded-pill px-3 py-2 shadow fw-bold" style={{ fontSize: '0.85rem' }}>
+                className="btn btn-dark px-3 py-2 fw-bold" style={{ fontSize: '0.85rem' }}>
                 <i className="bi bi-search me-2" />Search this area
               </button>
             )}
@@ -854,10 +823,10 @@ export default function SearchPage() {
           {/* ── Map overlay: no-coords notice ── */}
           {!loading && properties.length > 0 && mapped.length === 0 && (
             <div className="position-absolute top-50 start-50 translate-middle" style={{ zIndex: 1000 }}>
-              <div className="px-4 py-3 rounded-xl shadow-lg text-center"
+              <div className="px-4 py-3 rounded-xl text-center"
                 style={{ background: 'var(--bg-surface)', backdropFilter: 'blur(10px)', border: '1px solid var(--border-light)', minWidth: 260 }}>
                 <i className="bi bi-geo-alt text-muted d-block mb-2" style={{ fontSize: '2rem' }} />
-                <div className="fw-bolder text-main" style={{ fontFamily: 'Outfit', fontSize: '1.2rem' }}>No Coordinates Found</div>
+                <div className="fw-bold text-main" style={{ fontFamily: 'Outfit', fontSize: '1.2rem' }}>No Coordinates Found</div>
                 <div className="text-muted small mt-1">These properties are missing map data</div>
               </div>
             </div>
@@ -867,7 +836,7 @@ export default function SearchPage() {
           <div className="position-absolute bottom-0 start-50 translate-middle-x d-lg-none mb-4" style={{ zIndex: 1000 }}>
             <button
               onClick={() => setMapView(false)}
-              className="btn btn-dark rounded-pill px-4 py-3 shadow-lg d-flex align-items-center gap-2"
+              className="btn btn-dark px-4 py-3 d-flex align-items-center gap-2"
               style={{ background: 'var(--secondary)', border: 'none', fontWeight: 600, fontSize: '0.95rem' }}
             >
               <i className="bi bi-list-ul" />
