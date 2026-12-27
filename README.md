@@ -1,16 +1,66 @@
-# React + Vite
+# RentHub Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Web app for RentHub, a rental platform for students in Nepal. Students search for homes on a map, take 360° tours, book, sign the lease and pay monthly rent. Landlords manage their listings and tenants, and administrators moderate the platform.
 
-Currently, two official plugins are available:
+It needs the API from [RentHub-backend](https://github.com/Pranay0702/RentHub-backend).
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Features
 
-## React Compiler
+**Students**
+- Search by filters, by college, or by moving the map, with rents shown on the pins
+- 360° virtual tours
+- Booking requests, lease signing and monthly rent by eSewa or cash
+- Saved homes, recommendations and roommate matching
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+**Landlords**
+- Listings with photos, tours, video, rooms and house rules
+- Booking requests, tenants, vacate notices and payments
+- Dashboard with views, requests and income
 
-## Expanding the ESLint configuration
+**Administrators**
+- Identity verification, listing moderation, user accounts and complaints
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+Students and landlords can also message each other and receive notifications.
+
+## Built with
+
+React 19, Vite 8, React Router 7, Axios, Bootstrap 5, Leaflet with OpenStreetMap, Pannellum, Recharts and Framer Motion.
+
+## Getting started
+
+You need Node.js 20.19+ or 22.12+, and the backend running on port 8080.
+
+```bash
+npm install
+npm run dev
+```
+
+Open `http://localhost:3000`.
+
+## Commands
+
+| Command | Purpose |
+|---|---|
+| `npm run dev` | Start the development server |
+| `npm run build` | Build for production into `dist/` |
+| `npm run preview` | Preview the production build |
+| `npm run lint` | Check the code with ESLint |
+
+## Settings
+
+Both are optional. Put them in a `.env` file, which is not committed.
+
+| Variable | Purpose |
+|---|---|
+| `BACKEND_URL` | Backend used by the development server. Default: `http://localhost:8080` |
+| `VITE_API_URL` | API address used by the app. Default: `/api`. Set it when the API is hosted on another domain |
+
+## Project structure
+
+| Folder | Contents |
+|---|---|
+| `src/modules` | Pages and components for each feature |
+| `src/services` | All calls to the API |
+| `src/shared` | Components and helpers used by several features |
+| `src/api` | HTTP client and session handling |
+| `src/styles` | Theme |
