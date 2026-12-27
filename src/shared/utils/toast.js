@@ -11,24 +11,20 @@ const BASE_OPTIONS = {
 
 export function notifySuccess(message) {
   if (!message) return
-  toast.dismiss() // dismiss any existing toasts to prevent stacking
-  toast.success(message, { ...BASE_OPTIONS, toastId: 'success' })
+  toast.success(message, { ...BASE_OPTIONS })
 }
 
 export function notifyError(message) {
   const msg = message || 'Something went wrong. Please try again.'
-  toast.dismiss()
-  toast.error(msg, { ...BASE_OPTIONS, toastId: 'error', autoClose: 4000 })
+  toast.error(msg, { ...BASE_OPTIONS, autoClose: 4000 })
 }
 
 export function notifyInfo(message) {
   if (!message) return
-  toast.dismiss()
-  toast.info(message, { ...BASE_OPTIONS, toastId: 'info' })
+  toast.info(message, { ...BASE_OPTIONS })
 }
 
 export function notifyWarning(message) {
   if (!message) return
-  toast.dismiss()
-  toast.warning(message, { ...BASE_OPTIONS, toastId: 'warning' })
+  toast.warning(message, { ...BASE_OPTIONS })
 }
