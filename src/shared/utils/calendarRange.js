@@ -1,3 +1,5 @@
+import { toLocalDateString } from './dates'
+
 /** Same 28-day window as AvailabilityCalendar (Sun–Sat × 4 weeks). */
 export function getCalendarDateRange() {
   const today = new Date()
@@ -6,8 +8,7 @@ export function getCalendarDateRange() {
   startSunday.setDate(today.getDate() - today.getDay())
   const end = new Date(startSunday)
   end.setDate(startSunday.getDate() + 27)
-  const fmt = d => d.toISOString().split('T')[0]
-  return { from: fmt(startSunday), to: fmt(end) }
+  return { from: toLocalDateString(startSunday), to: toLocalDateString(end) }
 }
 
 export function normalizeAvailabilitySlots(slots = []) {
