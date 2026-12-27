@@ -36,7 +36,7 @@ const AdminDashboard = lazy(() => import('./modules/admin/pages/AdminDashboard')
 const PaymentsPage = lazy(() => import('./modules/payments/pages/PaymentsPage'))
 const RoommatePage = lazy(() => import('./modules/roommate/pages/RoommatePage'))
 const LeaseAgreementPage = lazy(() => import('./modules/lease/pages/LeaseAgreementPage'))
-const EsewaReturnPage = lazy(() => import('./modules/payments/pages/EsewaReturnPage'))
+const PaymentReturnPage = lazy(() => import('./modules/payments/pages/PaymentReturnPage'))
 
 const Spinner = () => (
   <div className="spinner-overlay">
@@ -93,8 +93,9 @@ function AppRoutes() {
           <Route path="/student/favorites" element={page(<FavoritesPage />, 'STUDENT')} />
           <Route path="/student/payments" element={page(<PaymentsPage />, 'STUDENT')} />
           <Route path="/student/roommates" element={page(<RoommatePage />, 'STUDENT')} />
-          <Route path="/payment/esewa/success" element={page(<EsewaReturnPage />, 'STUDENT')} />
-          <Route path="/payment/esewa/failure" element={page(<EsewaReturnPage failed />, 'STUDENT')} />
+          <Route path="/payment/esewa/success" element={page(<PaymentReturnPage from="esewa" />, 'STUDENT')} />
+          <Route path="/payment/esewa/failure" element={page(<PaymentReturnPage from="esewaFailed" />, 'STUDENT')} />
+          <Route path="/payment/khalti" element={page(<PaymentReturnPage from="khalti" />, 'STUDENT')} />
 
           {/* Landlord Routes */}
           <Route path="/landlord/dashboard" element={page(<LandlordDashboard />, 'LANDLORD')} />

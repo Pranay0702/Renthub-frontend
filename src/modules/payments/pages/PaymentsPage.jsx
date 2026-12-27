@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { Link } from 'react-router-dom'
 import { errorMessage } from '@/api/axios'
-import { confirmCash, getLandlordPayments, getMyPayments, recheckEsewa } from '@/services/paymentService'
+import { confirmCash, getLandlordPayments, getMyPayments, recheckPayment } from '@/services/paymentService'
 import { notifySuccess, notifyError, notifyInfo } from '@/shared/utils/toast'
 import { rupees } from '@/shared/utils/format'
 import { formatDay } from '@/shared/utils/dates'
@@ -13,7 +13,7 @@ const STATUS = {
   FAILED:   { label: 'Failed',   color: 'danger' },
   REFUNDED: { label: 'Refunded', color: 'secondary' },
 }
-const METHOD = { ESEWA: 'eSewa', CASH: 'Cash' }
+const METHOD = { ESEWA: 'eSewa', KHALTI: 'Khalti', CASH: 'Cash' }
 
 export default function PaymentsPage({ landlord = false }) {
   const confirm = useConfirm()
@@ -45,10 +45,10 @@ export default function PaymentsPage({ landlord = false }) {
     run(p.id, confirmCash, () => notifySuccess('Cash payment confirmed'))
   }
 
-  const handleRecheck = (p) => run(p.id, recheckEsewa, (updated) => {
-    if (updated.paymentStatus === 'SUCCESS') notifySuccess('eSewa confirmed your payment')
-    else if (updated.paymentStatus === 'FAILED') notifyInfo('eSewa reports that this payment was not completed')
-    else notifyInfo('eSewa has not confirmed this payment yet')
+  const handleRecheck = (p) => run(p.id, recheckPayment, (updated) => {
+    if (updated.paymentStatus === 'SUCCESS') notifySuccess(`${METHOD[p.paymentMethod]} confirmed your payment`)
+    else if (updated.paymentStatus === 'FAILED') notifyInfo(`${METHOD[p.paymentMethod]} reports that this payment was not completed`)
+    else notifyInfo(`${METHOD[p.paymentMethod]} has not confirmed this payment yet`)
   })
 
   if (loading) return <div className="spinner-overlay"><div className="spinner-rh" /></div>
@@ -60,7 +60,7 @@ export default function PaymentsPage({ landlord = false }) {
       <header className="page-head">
         <div>
           <h1>{landlord ? 'Payments Received' : 'Payments'}</h1>
-          <p>{landlord ? 'Rent paid by your tenants. Confirm cash once you have it in hand.' : 'Every month of rent you have paid, by eSewa or in cash.'}</p>
+          <p>{landlord ? 'Rent paid by your tenants. Confirm cash once you have it in hand.' : 'Every month of rent you have paid, online or in cash.'}</p>
         </div>
         {payments.length > 0 && (
           <div className="stats mb-0" style={{ gridTemplateColumns: '1fr' }}><div><strong>{rupees(received)}</strong><span>{landlord ? 'Total received' : 'Total paid'}</span></div></div>
@@ -92,8 +92,8 @@ export default function PaymentsPage({ landlord = false }) {
                 {landlord && pending && p.paymentMethod === 'CASH' && (
                   <button type="button" className="btn-rh btn-rh-primary px-3 py-2" disabled={busy} onClick={() => handleConfirmCash(p)}>{busy ? 'Saving...' : 'Confirm cash received'}</button>
                 )}
-                {!landlord && pending && p.paymentMethod === 'ESEWA' && (
-                  <button type="button" className="btn-rh btn-rh-outline px-3 py-2" disabled={busy} onClick={() => handleRecheck(p)}>{busy ? 'Checking...' : 'Check with eSewa'}</button>
+                {!landlord && pending && p.paymentMethod !== 'CASH' && (
+                  <button type="button" className="btn-rh btn-rh-outline px-3 py-2" disabled={busy} onClick={() => handleRecheck(p)}>{busy ? 'Checking...' : `Check with ${METHOD[p.paymentMethod]}`}</button>
                 )}
                 {!landlord && pending && p.paymentMethod === 'CASH' && <span className="muted">Waiting for the landlord to confirm</span>}
                 <span className={`badge-rh badge-rh-${status.color === 'secondary' ? 'muted' : status.color}`}>{status.label}</span>

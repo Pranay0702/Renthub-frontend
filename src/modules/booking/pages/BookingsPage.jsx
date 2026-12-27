@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { notifySuccess, notifyError } from '@/shared/utils/toast'
 import { errorMessage, smallImage } from '@/api/axios'
 import { cancelBooking, getLandlordBookings, getMyBookings, setBookingStatus } from '@/services/bookingService'
+import { getPaymentMethods } from '@/services/paymentService'
 import { BOOKING_STATUSES, bookingStatus, wasAccepted } from '@/shared/utils/bookingStatus'
 import { rupees } from '@/shared/utils/format'
 import { daysFromToday, formatDay } from '@/shared/utils/dates'
@@ -30,6 +31,7 @@ export default function BookingsPage({ landlord }) {
   const confirm = useConfirm()
   const [bookings, setBookings] = useState([])
   const [loading, setLoading] = useState(true)
+  const [paymentMethods, setPaymentMethods] = useState([])
   const [updatingId, setUpdatingId] = useState(null)
 
   // QuickView panel
@@ -56,6 +58,9 @@ export default function BookingsPage({ landlord }) {
     .finally(() => setLoading(false)), [landlord])
 
   useEffect(() => { reloadBookings() }, [reloadBookings])
+  useEffect(() => {
+    if (!landlord) getPaymentMethods().then(setPaymentMethods).catch(err => notifyError(errorMessage(err, 'Could not load the ways to pay')))
+  }, [landlord])
 
   // ── Filtered ────────────────────────────────────────────────
   const filtered = useMemo(() => {
@@ -216,7 +221,7 @@ export default function BookingsPage({ landlord }) {
               </dl>
 
               {b.activeNotice && <p className="notice">Vacate notice: leave by <strong>{formatDay(b.activeNotice.vacateDate)}</strong> ({b.activeNotice.noticeDays} days).</p>}
-              {!landlord && <BookingActions booking={b} onRefresh={reloadBookings} />}
+              {!landlord && <BookingActions booking={b} methods={paymentMethods} onRefresh={reloadBookings} />}
 
               <div className="booking-foot">
                 {landlord && b.status === 'PENDING' && (
