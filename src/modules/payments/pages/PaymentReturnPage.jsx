@@ -1,33 +1,39 @@
 import React, { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { errorMessage } from '@/api/axios'
-import { recheckEsewa, verifyEsewa } from '@/services/paymentService'
+import { recheckPayment, verifyEsewa, verifyKhalti } from '@/services/paymentService'
 import { rupees } from '@/shared/utils/format'
 
 const VIEWS = {
-  CHECKING: { icon: 'bi-hourglass-split', color: 'var(--primary)', title: 'Confirming your payment', text: 'Please keep this page open while we check with eSewa.' },
+  CHECKING: { icon: 'bi-hourglass-split', color: 'var(--primary)', title: 'Confirming your payment', text: 'Please keep this page open while we check with your payment provider.' },
   SUCCESS:  { icon: 'bi-check-circle-fill', color: 'var(--success)', title: 'Payment received', text: 'Your landlord has been told. You can find this payment in your history.' },
-  PENDING:  { icon: 'bi-hourglass-split', color: 'var(--amber)', title: 'Payment not confirmed yet', text: 'eSewa has not confirmed this payment. If money left your account, check again in a few minutes and do not pay twice.' },
-  FAILED:   { icon: 'bi-x-circle-fill', color: 'var(--danger)', title: 'Payment not completed', text: 'eSewa did not complete this payment. You can try again from your bookings.' },
+  PENDING:  { icon: 'bi-hourglass-split', color: 'var(--amber)', title: 'Payment not confirmed yet', text: 'Your payment provider has not confirmed this payment. If money left your account, check again in a few minutes and do not pay twice.' },
+  FAILED:   { icon: 'bi-x-circle-fill', color: 'var(--danger)', title: 'Payment not completed', text: 'Your payment provider did not complete this payment. You can try again from your bookings.' },
   ERROR:    { icon: 'bi-exclamation-triangle-fill', color: 'var(--danger)', title: 'We could not check this payment', text: '' },
 }
 
-/** eSewa sends the browser here. The result always comes from our server, never from the address bar. */
-export default function EsewaReturnPage({ failed = false }) {
+/** How each address a provider returns to is checked. The value it needs is taken from the query string. */
+const RETURNS = {
+  esewa: { label: 'eSewa', param: 'data', check: verifyEsewa },
+  esewaFailed: { label: 'eSewa', param: 'payment', check: recheckPayment },
+  khalti: { label: 'Khalti', param: 'pidx', check: verifyKhalti },
+}
+
+/** The provider sends the browser here. The result always comes from our server, never from the address bar. */
+export default function PaymentReturnPage({ from }) {
   const [params] = useSearchParams()
-  const data = params.get('data')
-  const paymentId = params.get('payment')
-  const usable = failed ? paymentId : data
-  const [result, setResult] = useState(usable ? { view: 'CHECKING' } : { view: 'ERROR', text: 'The link from eSewa is incomplete.' })
+  const { label, param, check } = RETURNS[from]
+  const value = params.get(param)
+  const [result, setResult] = useState(value ? { view: 'CHECKING' } : { view: 'ERROR', text: `The link from ${label} is incomplete.` })
 
   useEffect(() => {
-    if (!usable) return
+    if (!value) return
     let current = true
-    ;(failed ? recheckEsewa(paymentId) : verifyEsewa(data))
+    check(value)
       .then(payment => { if (current) setResult({ view: VIEWS[payment.paymentStatus] ? payment.paymentStatus : 'PENDING', payment }) })
       .catch(err => { if (current) setResult({ view: 'ERROR', text: errorMessage(err) }) })
     return () => { current = false }
-  }, [usable, failed, data, paymentId])
+  }, [value, check])
 
   const view = VIEWS[result.view]
   return (
