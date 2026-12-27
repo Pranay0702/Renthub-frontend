@@ -8,8 +8,10 @@ import { notificationRoute, notificationStyle } from '@/shared/utils/notificatio
 import { timeAgo } from '@/shared/utils/dates'
 import { notifySuccess, notifyError } from '@/shared/utils/toast'
 import { useAuth } from '@/modules/auth/context/AuthContext'
+import { useConfirm } from '@/shared/components/ConfirmProvider'
 
 export default function NotificationsPage() {
+  const confirm = useConfirm()
   const { user } = useAuth()
   const navigate = useNavigate()
   const [notifications, setNotifications] = useState([])
@@ -44,7 +46,7 @@ export default function NotificationsPage() {
   }
 
   const clearAll = async () => {
-    if (!window.confirm('Delete all notifications permanently?')) return
+    if (!await confirm({ title: 'Delete all notifications?', message: 'This cannot be undone.', confirmLabel: 'Delete all', variant: 'danger' })) return
     try {
       await deleteAllNotifications()
       setNotifications([])

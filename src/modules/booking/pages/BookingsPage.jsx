@@ -9,6 +9,7 @@ import { daysFromToday, formatDay } from '@/shared/utils/dates'
 import QuickViewPanel from '../components/QuickViewPanel'
 import BookingActions from '../components/BookingActions'
 import TenancyNoticeModal from '@/shared/components/TenancyNoticeModal'
+import { useConfirm } from '@/shared/components/ConfirmProvider'
 import './bookings.css'
 
 // ── helpers ─────────────────────────────────────────────────────
@@ -26,6 +27,7 @@ const rentLabel = (b) => {
 }
 
 export default function BookingsPage({ landlord }) {
+  const confirm = useConfirm()
   const [bookings, setBookings] = useState([])
   const [loading, setLoading] = useState(true)
   const [updatingId, setUpdatingId] = useState(null)
@@ -78,9 +80,9 @@ export default function BookingsPage({ landlord }) {
   const handleStatusUpdate = async (id, status, e) => {
     if (e) e.stopPropagation()
     const approving = status === 'APPROVED'
-    if (!window.confirm(approving
-      ? 'Approve this booking? Other pending requests for the same room will be rejected.'
-      : 'Reject this booking request?')) return
+    if (!await confirm(approving
+      ? { title: 'Approve this booking?', message: 'Other pending requests for the same room will be rejected.', confirmLabel: 'Approve booking' }
+      : { title: 'Reject this booking request?', message: 'The student will be told.', confirmLabel: 'Reject request', variant: 'danger' })) return
     setUpdatingId(id)
     try {
       await setBookingStatus(id, status)
@@ -96,9 +98,11 @@ export default function BookingsPage({ landlord }) {
 
   const handleCancel = async (booking, e) => {
     e.stopPropagation()
-    if (!window.confirm(booking.status === 'CONFIRMED'
-      ? 'Cancel this approved booking? The room will be offered to other students.'
-      : 'Cancel this booking request?')) return
+    if (!await confirm({
+      title: booking.status === 'CONFIRMED' ? 'Cancel this approved booking?' : 'Cancel this booking request?',
+      message: booking.status === 'CONFIRMED' ? 'The room will be offered to other students.' : 'The landlord will be told.',
+      confirmLabel: 'Yes, cancel it', variant: 'danger',
+    })) return
     setUpdatingId(booking.id)
     try {
       await cancelBooking(booking.id)
@@ -117,7 +121,7 @@ export default function BookingsPage({ landlord }) {
   const selectedPending = [...selected].filter(id => pendingIds.includes(id))
 
   const handleBulkApprove = async () => {
-    if (!window.confirm(`Approve ${selectedPending.length} bookings?`)) return
+    if (!await confirm({ title: `Approve ${selectedPending.length} bookings?`, message: 'Other pending requests for the same rooms will be rejected.', confirmLabel: 'Approve bookings' })) return
     // One at a time: approving a request can reject another one for the same room.
     const failures = []
     for (const id of selectedPending) {

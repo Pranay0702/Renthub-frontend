@@ -2,8 +2,10 @@ import React, { useState, useEffect, useCallback } from 'react'
 import { errorMessage } from '@/api/axios'
 import { addRoom as createRoom, deleteRoom, getRooms } from '@/services/propertyService'
 import { notifySuccess, notifyError } from '@/shared/utils/toast'
+import { useConfirm } from '@/shared/components/ConfirmProvider'
 
 export default function PropertyRoomsManager({ propertyId, onRoomsChange }) {
+  const confirm = useConfirm()
   const [rooms, setRooms] = useState([])
   const [form, setForm] = useState({ roomLabel: '', roomNumber: '', rentAmount: '' })
   const [loading, setLoading] = useState(true)
@@ -39,7 +41,7 @@ export default function PropertyRoomsManager({ propertyId, onRoomsChange }) {
   }
 
   const removeRoom = async (roomId) => {
-    if (!window.confirm('Remove this room?')) return
+    if (!await confirm({ title: 'Remove this room?', message: 'Students can no longer ask for it.', confirmLabel: 'Remove', variant: 'danger' })) return
     try {
       await deleteRoom(propertyId, roomId)
       notifySuccess('Room removed')
