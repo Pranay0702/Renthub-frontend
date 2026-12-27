@@ -1,20 +1,16 @@
 import React, { useState, useEffect, useCallback, useRef, memo } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import api from '@/api/axios'
+import { errorMessage, getFullImageUrl, showFallbackImage } from '@/api/axios'
+import { getAmenities, getColleges, searchProperties } from '@/services/propertyService'
+import { CITIES, FURNISHING, MAP_TILES, PROPERTY_TYPES as TYPES } from '@/shared/utils/constants'
+import { rupees, titleCase } from '@/shared/utils/format'
 import PropertyCard from '@/modules/property/components/PropertyCard'
 import PropertyCardSkeleton from '@/shared/components/PropertyCardSkeleton'
 
 import 'leaflet/dist/leaflet.css'
 import L from 'leaflet'
-import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet'
-import icon from 'leaflet/dist/images/marker-icon.png'
-import iconShadow from 'leaflet/dist/images/marker-shadow.png'
+import { MapContainer, TileLayer, Marker, Popup, useMapEvents } from 'react-leaflet'
 
-// Fix default Leaflet marker icon
-L.Marker.prototype.options.icon = L.icon({ iconUrl: icon, shadowUrl: iconShadow })
-
-const CITIES = ['Kathmandu', 'Lalitpur', 'Bhaktapur', 'Pokhara', 'Chitwan', 'Biratnagar', 'Itahari']
-const TYPES = ['ROOM', 'FLAT', 'APARTMENT', 'HOSTEL']
 
 // City center coordinates for map initial view
 const CITY_COORDS = {
@@ -31,6 +27,14 @@ const CITY_COORDS = {
 const EMPTY_FILTERS = {
   city: '', type: '', minPrice: '', maxPrice: '', keyword: '', sort: 'newest',
   collegeId: '', maxDistanceKm: '25', amenityIds: [], gender: '',
+  minBedrooms: '', minBathrooms: '', furnishing: '',
+  bounds: '', // map area as "south,west,north,east"
+}
+
+/** "south,west,north,east" as numbers, or null when the text is not a valid area. */
+function parseBounds(text) {
+  const sides = (text || '').split(',').map(Number)
+  return text && sides.length === 4 && sides.every(Number.isFinite) ? sides : null
 }
 
 function parseFiltersFromSearch(search) {
@@ -44,12 +48,55 @@ function parseFiltersFromSearch(search) {
     minPrice: params.get('minPrice') || '',
     maxPrice: params.get('maxPrice') || '',
     collegeId: params.get('collegeId') || '',
-    maxDistanceKm: params.get('maxDistanceKm') || '25',
+    maxDistanceKm: params.get('maxDistanceKm') || EMPTY_FILTERS.maxDistanceKm,
     gender: params.get('gender') || '',
+    minBedrooms: params.get('minBedrooms') || '',
+    minBathrooms: params.get('minBathrooms') || '',
+    furnishing: params.get('furnishing') || '',
+    bounds: parseBounds(params.get('bounds')) ? params.get('bounds') : '',
     sort: params.get('sort') || 'newest',
     amenityIds: amenityParam ? amenityParam.split(',').filter(Boolean) : [],
   }
 }
+
+/** The address holds the search, so it can be shared, bookmarked and returned to with the back button. */
+function toSearch(filters, page = 0) {
+  const params = new URLSearchParams()
+  Object.entries(filters).forEach(([key, value]) => {
+    if (key === 'maxDistanceKm' && !filters.collegeId) return
+    const text = Array.isArray(value) ? value.join(',') : String(value).trim()
+    if (text && !(key === 'sort' && text === EMPTY_FILTERS.sort)) params.set(key, text)
+  })
+  if (page > 0) params.set('page', page)
+  const query = params.toString()
+  return query ? `?${query}` : ''
+}
+
+const SORTS = { newest: 'createdAt,desc', price_asc: 'rentAmount,asc', price_desc: 'rentAmount,desc' }
+
+const areaRequest = (bounds) => {
+  const [south, west, north, east] = parseBounds(bounds) || []
+  return { south, west, north, east }
+}
+
+const toRequest = (f, page) => ({
+  ...areaRequest(f.bounds),
+  page,
+  size: 20,
+  sort: SORTS[f.sort] || SORTS.newest,
+  city: f.city || undefined,
+  type: f.type || undefined,
+  minPrice: f.minPrice || undefined,
+  maxPrice: f.maxPrice || undefined,
+  keyword: f.keyword.trim() || undefined,
+  gender: f.gender || undefined,
+  minBedrooms: f.minBedrooms || undefined,
+  minBathrooms: f.minBathrooms || undefined,
+  furnishing: f.furnishing || undefined,
+  amenityIds: f.amenityIds.length ? f.amenityIds.join(',') : undefined,
+  collegeId: f.collegeId || undefined,
+  maxDistanceKm: f.collegeId ? f.maxDistanceKm || EMPTY_FILTERS.maxDistanceKm : undefined,
+})
 
 function paginationPages(current, total) {
   if (total <= 7) return Array.from({ length: total }, (_, i) => i)
@@ -57,34 +104,19 @@ function paginationPages(current, total) {
   return Array.from({ length: 7 }, (_, i) => start + i)
 }
 
-const TYPE_CONFIG = {
-  HOSTEL:    { icon: 'bi-building-fill',    color: '#a855f7', pinClass: 'pin-hostel' },
-  APARTMENT: { icon: 'bi-buildings-fill',   color: '#3b82f6', pinClass: 'pin-apartment' },
-  FLAT:      { icon: 'bi-house-door-fill',  color: '#6366f1', pinClass: 'pin-flat' },
-  ROOM:      { icon: 'bi-door-closed-fill', color: '#ec4899', pinClass: 'pin-room' },
-}
-
 const getPropertyType = (property) =>
   (property?.propertyType || property?.type || 'FLAT').toUpperCase()
 
-function makeTypeIcon(propertyType, isHovered) {
-  const type = (propertyType || 'FLAT').toUpperCase()
-  const config = TYPE_CONFIG[type] || TYPE_CONFIG.FLAT
-
+function makePriceIcon(price, isHovered) {
   return L.divIcon({
-    className: 'custom-leaflet-marker',
-    iconSize: [36, 44],
-    iconAnchor: [18, 44],
-    popupAnchor: [0, -44],
-    html: `
-      <div class="map-type-pin ${config.pinClass} ${isHovered ? 'is-hovered' : ''}">
-        <div class="map-type-pin-head">
-          <i class="bi ${config.icon}"></i>
-        </div>
-        <div class="map-type-pin-tail"></div>
-      </div>`,
+    className: 'price-marker-wrapper',
+    iconSize: null,
+    popupAnchor: [0, -34],
+    html: `<div class="price-marker-bubble ${isHovered ? 'is-hovered' : ''}">${rupees(price)}<span class="price-marker-tail"></span></div>`,
   })
 }
+
+const escapeHtml = (text) => text.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
 
 function makeCollegeIcon(name, isSelected) {
   return L.divIcon({
@@ -95,23 +127,42 @@ function makeCollegeIcon(name, isSelected) {
     html: `
       <div class="college-marker-bubble ${isSelected ? 'is-selected' : ''}">
         <i class="bi bi-mortarboard-fill"></i>
-        <span class="college-marker-tooltip">${name}</span>
+        <span class="college-marker-tooltip">${escapeHtml(name)}</span>
       </div>`,
   })
 }
 
-// Moves the map center when city or college filter changes
-function MapController({ city, colleges, collegeId }) {
-  const map = useMap()
+const boundsText = (b) => [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()].map(n => n.toFixed(5)).join(',')
+
+/** Moves the map when the place in the address changes, and reports what it shows and when the visitor moves it. */
+function MapSync({ city, colleges, collegeId, bounds, onView, onUserMove }) {
+  const movedByPage = useRef(false)
+  const map = useMapEvents({
+    dragstart: () => { movedByPage.current = false },
+    dragend: () => onUserMove(),
+    zoomend: () => { if (!movedByPage.current) onUserMove() },
+    moveend: () => { movedByPage.current = false; onView(map.getBounds()) },
+  })
+
+  useEffect(() => { onView(map.getBounds()) }, [map, onView])
+
   useEffect(() => {
+    const area = parseBounds(bounds)
+    // After "Search this area" the map already shows it. A shared link or the back button has to go there.
+    if (area && boundsText(map.getBounds()) === bounds) return
+    movedByPage.current = true
+    if (area) {
+      map.fitBounds([[area[0], area[1]], [area[2], area[3]]], { animate: false })
+      movedByPage.current = false
+      return
+    }
     const college = colleges.find(c => String(c.id) === String(collegeId))
     if (college?.latitude && college?.longitude) {
       map.flyTo([college.latitude, college.longitude], 14, { duration: 1.2 })
-      return
+    } else {
+      map.flyTo(CITY_COORDS[city] || CITY_COORDS.default, city ? 14 : 12, { duration: 1.2 })
     }
-    const coords = CITY_COORDS[city] || CITY_COORDS.default
-    map.flyTo(coords, city ? 14 : 12, { duration: 1.2 })
-  }, [city, collegeId, colleges, map])
+  }, [city, collegeId, colleges, bounds, map])
   return null
 }
 
@@ -121,7 +172,7 @@ const MemoizedMarker = memo(({ property, isHovered, onHover, onClick, onNavigate
   return (
     <Marker
       position={[property.latitude, property.longitude]}
-      icon={makeTypeIcon(getPropertyType(property), isHovered)}
+      icon={makePriceIcon(property.pricePerMonth, isHovered)}
       eventHandlers={{
         mouseover: () => onHover(property.id),
         mouseout: () => onHover(null),
@@ -135,11 +186,11 @@ const MemoizedMarker = memo(({ property, isHovered, onHover, onClick, onNavigate
         >
           <div style={{ position: 'relative' }}>
             <img
-              src={property.images?.[0]?.imageUrl || 'https://placehold.co/220x120?text=No+Image'}
+              src={getFullImageUrl((property.images?.find(i => i.cover) || property.images?.[0])?.imageUrl)}
               style={{ width: '100%', height: 120, objectFit: 'cover' }}
               loading="lazy"
               alt={property.title}
-              onError={e => { e.target.src = 'https://placehold.co/220x120?text=No+Image' }}
+              onError={showFallbackImage}
             />
             <div style={{ position: 'absolute', bottom: 8, left: 8, background: 'rgba(9,9,11,0.85)', backdropFilter: 'blur(4px)', color: 'white', padding: '2px 8px', borderRadius: 12, fontSize: 11, fontWeight: 600 }}>
               {getPropertyType(property)}
@@ -209,88 +260,120 @@ export default function SearchPage() {
   const [colleges, setColleges] = useState([])
   const [amenityList, setAmenityList] = useState([])
   const [filters, setFilters] = useState(() => parseFiltersFromSearch(location.search))
+  const [mapBounds, setMapBounds] = useState(null)
+  const [mapMoved, setMapMoved] = useState(false)
+  const typingTimer = useRef(null)
 
   useEffect(() => {
-    api.get('/colleges').then(res => setColleges(res.data.data || [])).catch(() => {})
-    api.get('/amenities').then(res => setAmenityList(res.data.data || [])).catch(() => {})
+    getColleges().then(setColleges).catch(() => {})
+    getAmenities().then(setAmenityList).catch(() => {})
   }, [])
 
-  const fetchProperties = useCallback(async (p = 0, f) => {
+  // The address is the single source of truth: every change of it runs exactly one search
+  const [seenSearch, setSeenSearch] = useState(location.search)
+  const [attempt, setAttempt] = useState(0)
+  if (seenSearch !== location.search) {
+    setSeenSearch(location.search)
+    setFilters(parseFiltersFromSearch(location.search))
     setLoading(true)
-    setError(null)
-    try {
-      const params = { page: p, size: 20 }
-      if (f.city) params.city = f.city
-      if (f.type) params.type = f.type
-      if (f.minPrice) params.minPrice = f.minPrice
-      if (f.maxPrice) params.maxPrice = f.maxPrice
-      if (f.keyword) params.keyword = f.keyword
-      if (f.collegeId) {
-        params.collegeId = f.collegeId
-        if (f.maxDistanceKm) params.maxDistanceKm = f.maxDistanceKm
-      }
-      if (f.amenityIds?.length) params.amenityIds = f.amenityIds.join(',')
-      if (f.gender) params.gender = f.gender
-      if (f.sort === 'price_asc') params.sort = 'rentAmount,asc'
-      else if (f.sort === 'price_desc') params.sort = 'rentAmount,desc'
-      else if (f.sort === 'newest') params.sort = 'createdAt,desc'
-
-      const res = await api.get('/properties', { params })
-      let data = res.data.data || res.data;
-      let fetchedProps = data.content || (Array.isArray(data) ? data : []);
-
-      setProperties([...fetchedProps])
-      setTotalPages(data.totalPages || 1)
-      setTotalElements(data.totalElements ?? fetchedProps.length)
-      setPage(p)
-    } catch {
-      setError('Could not connect to server. Make sure the backend is running.')
-    } finally {
-      setLoading(false)
-    }
-  }, [])
+  }
 
   useEffect(() => {
-    const parsed = parseFiltersFromSearch(location.search)
-    setFilters(parsed)
-    fetchProperties(0, parsed)
-  }, [location.search, fetchProperties])
+    let current = true // a slow answer to an old search must not replace a newer one
+    const wanted = Math.max(0, Number(new URLSearchParams(location.search).get('page')) || 0)
+    searchProperties(toRequest(parseFiltersFromSearch(location.search), wanted))
+      .then(result => {
+        if (!current) return
+        setProperties(result.items)
+        setTotalPages(result.totalPages)
+        setTotalElements(result.totalElements)
+        setPage(wanted)
+        setError(null)
+      })
+      .catch(err => { if (current) setError(errorMessage(err, 'Could not load listings.')) })
+      .finally(() => { if (current) setLoading(false) })
+    return () => { current = false }
+  }, [location.search, attempt])
 
-  const applyCollegeFilter = useCallback((collegeId) => {
-    const id = String(collegeId)
-    setFilters(prev => {
-      const next = { ...prev, collegeId: id }
-      fetchProperties(0, next)
-      return next
-    })
-  }, [fetchProperties])
+  useEffect(() => () => clearTimeout(typingTimer.current), [])
+
+  const fetchProperties = useCallback((p, f, keepHistory = p > 0) => {
+    clearTimeout(typingTimer.current)
+    navigate({ pathname: '/search', search: toSearch(f, p) }, { replace: !keepHistory })
+  }, [navigate])
+
+  const retry = () => { setLoading(true); setAttempt(n => n + 1) }
+
+  const update = (changes) => {
+    // A place chosen by name replaces an area chosen on the map
+    const place = 'city' in changes || 'collegeId' in changes ? { bounds: '' } : {}
+    if ('city' in changes || 'collegeId' in changes) setMapMoved(false)
+    const next = { ...filters, ...place, ...changes }
+    setFilters(next)
+    fetchProperties(0, next)
+  }
+
+  const applyCollegeFilter = (collegeId) => update({ collegeId: String(collegeId) })
 
   const handleSearch = (e) => { e.preventDefault(); fetchProperties(0, filters) }
+
+  // Lists search at once; typed values search when typing pauses
   const handleChange = (e) => {
-    const { name, value } = e.target
-    setFilters(f => {
-      const next = { ...f, [name]: value }
-      if (name === 'collegeId') fetchProperties(0, next)
-      return next
-    })
+    const { name, value, tagName } = e.target
+    if (tagName === 'SELECT') return update({ [name]: value })
+    const next = { ...filters, [name]: value }
+    setFilters(next)
+    clearTimeout(typingTimer.current)
+    typingTimer.current = setTimeout(() => fetchProperties(0, next), 600)
   }
-  const toggleAmenity = (id) => {
-    setFilters(f => {
-      const ids = f.amenityIds.includes(id) ? f.amenityIds.filter(x => x !== id) : [...f.amenityIds, id]
-      return { ...f, amenityIds: ids }
-    })
+
+  const handleMapMoved = useCallback(() => setMapMoved(true), [])
+
+  const searchThisArea = () => {
+    setMapMoved(false)
+    const next = { ...filters, city: '', collegeId: '', bounds: boundsText(mapBounds) }
+    setFilters(next)
+    fetchProperties(0, next, true) // so Back returns to the previous area
   }
+
+  const toggleAmenity = (id) => update({
+    amenityIds: filters.amenityIds.includes(id) ? filters.amenityIds.filter(x => x !== id) : [...filters.amenityIds, id],
+  })
 
   const clearFilters = () => {
-    setFilters(EMPTY_FILTERS)
-    fetchProperties(0, EMPTY_FILTERS)
     setShowFilters(false)
-    if (location.search) navigate('/search', { replace: true })
+    update(EMPTY_FILTERS)
   }
 
-  const mapped = properties.filter(p => p.latitude && p.longitude)
-  const hasFilters = filters.city || filters.type || filters.minPrice || filters.maxPrice || filters.keyword
-    || filters.collegeId || filters.amenityIds?.length || filters.gender
+  const mapped = properties.filter(p => p.latitude != null && p.longitude != null)
+  const filterCount = [filters.city, filters.type, filters.minPrice || filters.maxPrice, filters.keyword, filters.collegeId,
+    filters.gender, filters.minBedrooms, filters.minBathrooms, filters.furnishing, filters.bounds].filter(Boolean).length + filters.amenityIds.length
+  const hasFilters = filterCount > 0
+  const visibleCount = mapBounds ? mapped.filter(p => mapBounds.contains([p.latitude, p.longitude])).length : mapped.length
+
+  // Each chip removes its own filter
+  const chips = [
+    filters.keyword && { text: `"${filters.keyword}"`, icon: 'bi-search', clear: { keyword: '' } },
+    filters.city && { text: filters.city, icon: 'bi-geo-alt', clear: { city: '' } },
+    filters.bounds && { text: 'Map area', icon: 'bi-map', clear: { bounds: '' } },
+    filters.type && { text: titleCase(filters.type), clear: { type: '' } },
+    filters.collegeId && {
+      text: colleges.find(c => String(c.id) === String(filters.collegeId))?.name || 'Near college',
+      icon: 'bi-mortarboard', clear: { collegeId: '' },
+    },
+    (filters.minPrice || filters.maxPrice) && {
+      text: filters.maxPrice ? `${rupees(filters.minPrice)} to ${rupees(filters.maxPrice)}` : `From ${rupees(filters.minPrice)}`,
+      clear: { minPrice: '', maxPrice: '' },
+    },
+    filters.minBedrooms && { text: `${filters.minBedrooms}+ bedrooms`, clear: { minBedrooms: '' } },
+    filters.minBathrooms && { text: `${filters.minBathrooms}+ bathrooms`, clear: { minBathrooms: '' } },
+    filters.furnishing && { text: FURNISHING.find(([v]) => v === filters.furnishing)?.[1] || filters.furnishing, clear: { furnishing: '' } },
+    filters.gender && { text: { ANY: 'Open to all', MALE: 'Male only', FEMALE: 'Female only' }[filters.gender], clear: { gender: '' } },
+    ...filters.amenityIds.map(id => ({
+      text: amenityList.find(a => a.id === id)?.name || 'Amenity',
+      clear: { amenityIds: filters.amenityIds.filter(x => x !== id) },
+    })),
+  ].filter(Boolean)
 
   const mapCenter = CITY_COORDS[filters.city] || CITY_COORDS.default
 
@@ -320,16 +403,16 @@ export default function SearchPage() {
                   type="text"
                   className="form-control"
                   style={{ fontSize: '0.9rem', height: 44, fontWeight: 500, paddingLeft: '2.75rem', borderRadius: 'var(--r-pill)' }}
-                  placeholder="Address, neighborhood, zip..."
+                  placeholder="City, area or keyword"
                   name="keyword" value={filters.keyword} onChange={handleChange}
                 />
               </div>
 
               {/* City */}
               <select
-                className="form-select"
+                className="form-select form-select-bar"
                 style={{ width: 'auto', minWidth: 140, fontSize: '0.9rem', height: 44, fontWeight: 500, borderRadius: 'var(--r-pill)' }}
-                name="city" value={filters.city} onChange={e => { handleChange(e); fetchProperties(0, { ...filters, city: e.target.value }) }}
+                name="city" value={filters.city} onChange={handleChange}
               >
                 <option value="">Any City</option>
                 {CITIES.map(c => <option key={c} value={c}>{c}</option>)}
@@ -337,9 +420,9 @@ export default function SearchPage() {
 
               {/* Type */}
               <select
-                className="form-select"
+                className="form-select form-select-bar"
                 style={{ width: 'auto', minWidth: 140, fontSize: '0.9rem', height: 44, fontWeight: 500, borderRadius: 'var(--r-pill)' }}
-                name="type" value={filters.type} onChange={e => { handleChange(e); fetchProperties(0, { ...filters, type: e.target.value }) }}
+                name="type" value={filters.type} onChange={handleChange}
               >
                 <option value="">Any Type</option>
                 {TYPES.map(t => <option key={t} value={t}>{t.charAt(0) + t.slice(1).toLowerCase()}</option>)}
@@ -364,7 +447,7 @@ export default function SearchPage() {
                 Filters
                 {hasFilters && (
                   <span className="badge bg-white text-primary rounded-pill ms-1" style={{ fontSize: '0.75rem' }}>
-                    {[filters.city, filters.type, filters.minPrice || filters.maxPrice, filters.keyword].filter(Boolean).length}
+                    {filterCount}
                   </span>
                 )}
               </button>
@@ -376,10 +459,10 @@ export default function SearchPage() {
 
               {/* Sort */}
               <select
-                className="form-select rounded-pill d-none d-md-block ms-auto"
-                style={{ width: 'auto', minWidth: 160, fontSize: '0.9rem', height: 44, fontWeight: 500, background: 'var(--bg-elevated)', color: 'var(--text-main)', borderColor: 'var(--border-light)' }}
+                className="form-select form-select-bar rounded-pill d-none d-md-block ms-auto"
+                style={{ width: 'auto', minWidth: 160, fontSize: '0.9rem', height: 44, fontWeight: 500, backgroundColor: 'var(--bg-elevated)', color: 'var(--text-main)', borderColor: 'var(--border-light)' }}
                 name="sort" value={filters.sort}
-                onChange={e => { const f = { ...filters, sort: e.target.value }; setFilters(f); fetchProperties(0, f) }}
+                onChange={handleChange}
               >
                 <option value="newest">Newest First</option>
                 <option value="price_asc">Price: Low → High</option>
@@ -412,7 +495,7 @@ export default function SearchPage() {
                       <button
                         key={t}
                         type="button"
-                        onClick={() => { const f = { ...filters, type: t }; setFilters(f); fetchProperties(0, f) }}
+                        onClick={() => update({ type: t })}
                         className={`btn btn-sm rounded-pill fw-bold ${filters.type === t ? 'btn-primary' : ''}`}
                         style={{
                           fontSize: '0.85rem',
@@ -446,10 +529,30 @@ export default function SearchPage() {
                   </div>
                 </div>
 
-                {/* Preset price ranges */}
+                <div>
+                  <label htmlFor="filter-minBedrooms" className="text-muted fw-bold d-block mb-2" style={{ fontSize: '0.75rem', textTransform: 'uppercase' }}>Bedrooms</label>
+                  <select id="filter-minBedrooms" className="form-select form-select-bar" style={{ maxWidth: 200, height: 40, backgroundColor: 'var(--bg-elevated)', color: 'var(--text-main)', borderColor: 'var(--border-light)' }} name="minBedrooms" value={filters.minBedrooms} onChange={handleChange}>
+                    <option value="">Any</option>
+                    {[1, 2, 3, 4, 5].map(n => <option key={n} value={n}>{n}+</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="filter-minBathrooms" className="text-muted fw-bold d-block mb-2" style={{ fontSize: '0.75rem', textTransform: 'uppercase' }}>Bathrooms</label>
+                  <select id="filter-minBathrooms" className="form-select form-select-bar" style={{ maxWidth: 200, height: 40, backgroundColor: 'var(--bg-elevated)', color: 'var(--text-main)', borderColor: 'var(--border-light)' }} name="minBathrooms" value={filters.minBathrooms} onChange={handleChange}>
+                    <option value="">Any</option>
+                    {[1, 2, 3, 4, 5].map(n => <option key={n} value={n}>{n}+</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="filter-furnishing" className="text-muted fw-bold d-block mb-2" style={{ fontSize: '0.75rem', textTransform: 'uppercase' }}>Furnishing</label>
+                  <select id="filter-furnishing" className="form-select form-select-bar" style={{ maxWidth: 200, height: 40, backgroundColor: 'var(--bg-elevated)', color: 'var(--text-main)', borderColor: 'var(--border-light)' }} name="furnishing" value={filters.furnishing} onChange={handleChange}>
+                    <option value="">Any</option>
+                    {FURNISHING.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                  </select>
+                </div>
                 <div>
                   <label className="text-muted fw-bold d-block mb-2" style={{ fontSize: '0.75rem', textTransform: 'uppercase' }}>Gender preference</label>
-                  <select className="form-select" style={{ maxWidth: 200, height: 40, background: 'var(--bg-elevated)', color: 'var(--text-main)', borderColor: 'var(--border-light)' }}
+                  <select className="form-select form-select-bar" style={{ maxWidth: 200, height: 40, backgroundColor: 'var(--bg-elevated)', color: 'var(--text-main)', borderColor: 'var(--border-light)' }}
                     name="gender" value={filters.gender} onChange={handleChange}>
                     <option value="">Any</option>
                     <option value="ANY">Open to all</option>
@@ -469,7 +572,7 @@ export default function SearchPage() {
                     ].map(r => (
                       <button
                         key={r.label} type="button"
-                        onClick={() => { const f = { ...filters, minPrice: r.min, maxPrice: r.max }; setFilters(f); fetchProperties(0, f) }}
+                        onClick={() => update({ minPrice: r.min, maxPrice: r.max })}
                         className={`btn btn-sm rounded-pill fw-bold ${filters.minPrice === r.min && filters.maxPrice === r.max ? 'btn-primary' : ''}`}
                         style={{
                           fontSize: '0.85rem',
@@ -488,7 +591,7 @@ export default function SearchPage() {
                 <div>
                   <label className="text-muted fw-bold d-block mb-2" style={{ fontSize: '0.75rem', textTransform: 'uppercase' }}>Near college</label>
                   <div className="d-flex gap-2 align-items-center flex-wrap">
-                    <select className="form-select" style={{ minWidth: 220, height: 40, background: 'var(--bg-elevated)', color: 'var(--text-main)', borderColor: 'var(--border-light)' }}
+                    <select className="form-select form-select-bar" style={{ minWidth: 220, height: 40, backgroundColor: 'var(--bg-elevated)', color: 'var(--text-main)', borderColor: 'var(--border-light)' }}
                       name="collegeId" value={filters.collegeId} onChange={handleChange}>
                       <option value="">Any college</option>
                       {colleges.map(c => <option key={c.id} value={String(c.id)}>{c.name}</option>)}
@@ -544,18 +647,16 @@ export default function SearchPage() {
         >
           <div className="p-3 p-md-4">
             
-            {/* Active search chips (if filters are active but panel closed to still show them context) */}
-            {!showFilters && hasFilters && (
+            {/* Active filters, shown while the filter panel is closed */}
+            {!showFilters && chips.length > 0 && (
               <div className="d-flex flex-wrap gap-2 mb-3">
-                 {filters.city && <span className="badge rounded-pill px-3 py-2" style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-light)', color: 'var(--text-sub)', fontSize: '0.82rem', fontWeight: 600 }}><i className="bi bi-geo-alt me-1"/>{filters.city}</span>}
-                 {filters.type && <span className="badge rounded-pill px-3 py-2" style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-light)', color: 'var(--text-sub)', fontSize: '0.82rem', fontWeight: 600 }}>{filters.type}</span>}
-                 {filters.collegeId && (
-                   <span className="badge rounded-pill px-3 py-2" style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-light)', color: 'var(--text-sub)', fontSize: '0.82rem', fontWeight: 600 }}>
-                     <i className="bi bi-mortarboard me-1" />
-                     {colleges.find(c => String(c.id) === String(filters.collegeId))?.name || 'Near college'}
-                   </span>
-                 )}
-                 {(filters.minPrice || filters.maxPrice) && <span className="badge rounded-pill px-3 py-2" style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-light)', color: 'var(--text-sub)', fontSize: '0.82rem', fontWeight: 600 }}>Rs.{filters.minPrice || '0'} – {filters.maxPrice || '∞'}</span>}
+                {chips.map((chip, i) => (
+                  <button key={i} type="button" onClick={() => update(chip.clear)} aria-label={`Remove filter ${chip.text}`}
+                    className="badge rounded-pill px-3 py-2"
+                    style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-light)', color: 'var(--text-sub)', fontSize: '0.82rem', fontWeight: 600 }}>
+                    {chip.icon && <i className={`bi ${chip.icon} me-1`} />}{chip.text}<i className="bi bi-x-lg ms-2" style={{ fontSize: '0.65rem' }} />
+                  </button>
+                ))}
               </div>
             )}
 
@@ -563,7 +664,7 @@ export default function SearchPage() {
             <div className="d-flex justify-content-between align-items-center mb-4">
               <div>
                 <h4 style={{ fontFamily: 'Outfit', fontWeight: 800, color: 'var(--text-main)', fontSize: '1.8rem', margin: '0 0 0.25rem' }}>
-                  {filters.city ? `Rentals in ${filters.city}` : 'Explore Rentals'}
+                  {filters.city ? `Rentals in ${filters.city}` : filters.bounds ? 'Rentals in this area' : 'Explore Rentals'}
                 </h4>
                 <p style={{ color: 'var(--text-muted)', margin: 0, fontWeight: 500, fontSize: '0.92rem' }}>
                   {loading ? 'Searching...' : error ? '' : `${totalElements || properties.length} propert${(totalElements || properties.length) !== 1 ? 'ies' : 'y'} found`}
@@ -577,10 +678,10 @@ export default function SearchPage() {
                 style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 'var(--radius-lg)', color: 'var(--danger)' }}>
                 <i className="bi bi-exclamation-triangle-fill fs-5" />
                 <div>
-                  <strong className="d-block mb-1">Connection Error</strong>
+                  <strong className="d-block mb-1">Search failed</strong>
                   <span style={{ fontSize: '0.9rem' }}>{error}</span>
                   <button className="btn btn-sm d-block mt-2"
-                    onClick={() => fetchProperties(0, filters)}
+                    onClick={retry}
                     style={{ color: 'var(--danger)', border: '1px solid var(--danger)', borderRadius: 'var(--radius-pill)', padding: '0.2rem 1rem' }}>
                     Retry
                   </button>
@@ -606,7 +707,7 @@ export default function SearchPage() {
                 {filters.collegeId ? (
                   <>
                     <h4 style={{ fontFamily: 'Outfit', fontWeight: 800, color: 'var(--secondary)' }}>
-                      No rentals within {filters.maxDistanceKm || 25} km
+                      No rentals within {filters.maxDistanceKm} km
                     </h4>
                     <p className="text-muted mb-4" style={{ fontSize: '1.05rem', maxWidth: 420, margin: '0 auto 1.5rem' }}>
                       There are no listings near{' '}
@@ -629,7 +730,7 @@ export default function SearchPage() {
             ) : !error ? (
               <>
                 <div className="row g-4">
-                  {properties.map((p, index) => (
+                  {properties.map((p) => (
                     <MemoizedPropertyCardWrapper
                       key={p.id}
                       property={p}
@@ -688,13 +789,11 @@ export default function SearchPage() {
             style={{ height: '100%', width: '100%' }}
             zoomControl={false}
           >
-            <TileLayer
-              url="https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png"
-              attribution='&copy; <a href="https://carto.com/">CARTO</a>'
-            />
+            <TileLayer {...MAP_TILES} />
 
             {/* Fly to city when filter changes */}
-            <MapController city={filters.city} colleges={colleges} collegeId={filters.collegeId} />
+            <MapSync city={filters.city} colleges={colleges} collegeId={filters.collegeId} bounds={filters.bounds}
+              onView={setMapBounds} onUserMove={handleMapMoved} />
 
             {/* Render Memoized Markers */}
             {mapped.map(p => (
@@ -749,16 +848,18 @@ export default function SearchPage() {
             ))}
           </MapContainer>
 
-          {/* ── Map overlay: count badge ── */}
-          <div className="position-absolute" style={{ top: 20, left: 20, zIndex: 1000 }}>
-            <div className="px-3 py-2 rounded-lg shadow-sm fw-bold d-flex align-items-center gap-2"
-              style={{ background: 'var(--bg-surface)', backdropFilter: 'blur(8px)', fontSize: '0.85rem', color: 'var(--text-main)', border: '1px solid var(--border-light)' }}>
-              <span className="position-relative d-flex h-3 w-3">
-                <span className="animate-ping position-absolute h-100 w-100 rounded-circle bg-primary opacity-75"></span>
-                <span className="position-relative rounded-circle h-3 w-3 bg-primary"></span>
-              </span>
-              {loading ? 'Locating...' : `${mapped.length} visible`}
+          {/* ── Map overlay: count and "search this area" ── */}
+          <div className="position-absolute d-flex align-items-center gap-2" style={{ top: 20, left: 20, zIndex: 1000 }}>
+            <div className="px-3 py-2 rounded-pill shadow-sm fw-bold"
+              style={{ background: 'var(--bg-surface)', fontSize: '0.85rem', color: 'var(--text-main)', border: '1px solid var(--border-light)' }}>
+              {loading ? 'Searching...' : visibleCount === mapped.length ? `${visibleCount} on map` : `${visibleCount} of ${mapped.length} on map`}
             </div>
+            {mapMoved && mapBounds && (
+              <button type="button" id="search-this-area" onClick={searchThisArea}
+                className="btn btn-dark rounded-pill px-3 py-2 shadow fw-bold" style={{ fontSize: '0.85rem' }}>
+                <i className="bi bi-search me-2" />Search this area
+              </button>
+            )}
           </div>
 
           {/* ── Map overlay: no-coords notice ── */}

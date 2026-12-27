@@ -5,7 +5,8 @@ import { motion, useInView } from 'framer-motion'
 import PropertyCard from '@/modules/property/components/PropertyCard'
 import PropertyCardSkeleton from '../../../shared/components/PropertyCardSkeleton'
 import Footer from '../../../shared/components/Footer'
-import api from '@/api/axios'
+import { getPublicStats, getRecommendations, searchProperties } from '@/services/propertyService'
+import { showFallbackImage } from '@/api/axios'
 
 const TYPES = [
   { label: 'All',       value: '',          icon: 'bi-grid-fill' },
@@ -13,26 +14,22 @@ const TYPES = [
   { label: 'Flat',      value: 'FLAT',      icon: 'bi-building' },
   { label: 'Apartment', value: 'APARTMENT', icon: 'bi-buildings-fill' },
   { label: 'Hostel',    value: 'HOSTEL',    icon: 'bi-house-heart-fill' },
+  { label: 'House',     value: 'HOUSE',     icon: 'bi-house-fill' },
 ]
 
 const STATS = [
-  { num: '500+',   label: 'Properties Listed', icon: 'bi-houses-fill',      color: 'var(--primary)' },
-  { num: '1,200+', label: 'Happy Students',     icon: 'bi-people-fill',      color: 'var(--success)' },
-  { num: '150+',   label: 'Verified Landlords', icon: 'bi-shield-fill-check',color: 'var(--accent)' },
-  { num: '6',      label: 'Cities Covered',     icon: 'bi-map-fill',         color: 'var(--amber)' },
+  { key: 'listings',  label: 'Active listings', icon: 'bi-houses-fill',       color: 'var(--primary)' },
+  { key: 'students',  label: 'Students',        icon: 'bi-people-fill',       color: 'var(--success)' },
+  { key: 'landlords', label: 'Landlords',       icon: 'bi-person-badge-fill', color: 'var(--accent)' },
+  { key: 'colleges',  label: 'Colleges mapped', icon: 'bi-mortarboard-fill',  color: 'var(--amber)' },
 ]
 
 const HOW_IT_WORKS = [
-  { step: '01', icon: 'bi-search', title: 'Search Smarter', desc: 'Browse hundreds of verified properties across Nepal with powerful filters and interactive map search.' },
-  { step: '02', icon: 'bi-calendar-check-fill', title: 'Book Instantly', desc: 'Send a lease request directly to the landlord. Get real-time notifications on their response.' },
-  { step: '03', icon: 'bi-house-heart-fill', title: 'Move In Happy', desc: 'Sign your digital lease, pay securely via Khalti or eSewa, and move into your verified new home.' },
+  { step: '01', icon: 'bi-search', title: 'Search Smarter', desc: 'Browse rooms, flats and hostels across Nepal with powerful filters and interactive map search.' },
+  { step: '02', icon: 'bi-calendar-check-fill', title: 'Request to Book', desc: 'Send a lease request directly to the landlord. You are notified as soon as they respond.' },
+  { step: '03', icon: 'bi-house-heart-fill', title: 'Move In Happy', desc: 'Sign your digital lease, pay with eSewa or cash, and move into your new home.' },
 ]
 
-const TESTIMONIALS = [
-  { name: 'Aarav Sharma', role: 'BCA Student, Kathmandu', text: 'Found my flat in Baluwatar within 2 days. The 360° tour saved me so much travel time. Absolutely love RentHub!', avatar: 'A' },
-  { name: 'Priya Thapa', role: 'Engineering Student, Pokhara', text: 'The roommate finder feature is brilliant. I matched with 3 compatible people and we split a great apartment together.', avatar: 'P' },
-  { name: 'Rohan KC', role: 'MBA Student, Lalitpur', text: 'Verified listings gave me peace of mind. The landlord was responsive and the whole process was smooth and scam-free.', avatar: 'R' },
-]
 
 // Animated counter
 function CounterStat({ num, label, icon, color }) {
@@ -62,26 +59,26 @@ export default function HomePage() {
   const navigate       = useNavigate()
   const [featured, setFeatured]               = useState([])
   const [recommended, setRecommended]         = useState([])
+  const [stats, setStats]                     = useState(null)
   const [featuredLoading, setFeaturedLoading] = useState(true)
   const [activeType, setActiveType]           = useState('')
   const [keyword, setKeyword]                 = useState('')
 
+  useEffect(() => { getPublicStats().then(setStats).catch(() => {}) }, [])
+
   useEffect(() => {
-    const params = { page: 0, size: 6 }
-    if (activeType) params.type = activeType
-    setFeaturedLoading(true)
-    const featuredReq = api.get('/properties', { params })
-    const recReq = user?.role === 'STUDENT'
-      ? api.get('/recommendations/for-me').catch(() => ({ data: { data: [] } }))
-      : Promise.resolve({ data: { data: [] } })
-    Promise.all([featuredReq, recReq])
-      .then(([fRes, rRes]) => {
-        setFeatured(fRes.data.data?.content || [])
-        setRecommended(rRes.data.data || [])
-      })
-      .catch(() => setFeatured([]))
-      .finally(() => setFeaturedLoading(false))
-  }, [activeType, user?.role])
+    let current = true
+    searchProperties({ page: 0, size: 6, type: activeType || undefined })
+      .then(result => { if (current) setFeatured(result.items) })
+      .catch(() => { if (current) setFeatured([]) })
+      .finally(() => { if (current) setFeaturedLoading(false) })
+    return () => { current = false }
+  }, [activeType])
+
+  useEffect(() => {
+    if (user?.role !== 'STUDENT') return
+    getRecommendations().then(setRecommended).catch(() => {})
+  }, [user?.role])
 
   const handleHeroSearch = e => {
     e.preventDefault()
@@ -119,7 +116,7 @@ export default function HomePage() {
                   in Nepal.
                 </h1>
                 <p className="hero-sub">
-                  Verified rooms, flats, apartments and hostels with real photos, honest prices, 360° tours and instant booking.
+                  Rooms, flats, apartments and hostels with real photos, clear prices, 360° tours and online booking.
                 </p>
 
                 {/* Search pill */}
@@ -189,7 +186,8 @@ export default function HomePage() {
                   <div style={{ height: 220, background: 'linear-gradient(135deg, #1e2535, #0d1b3e)', position: 'relative', overflow: 'hidden' }}>
                     <img
                       src="https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?q=80&w=800&auto=format&fit=crop"
-                      alt="Property preview"
+                      alt=""
+                      onError={showFallbackImage}
                       style={{ width: '100%', height: '100%', objectFit: 'cover', opacity: 0.7 }}
                     />
                     <div style={{ position: 'absolute', top: '0.9rem', left: '0.9rem' }}>
@@ -218,7 +216,7 @@ export default function HomePage() {
                 <motion.div
                   animate={{ y: [0, -8, 0] }}
                   transition={{ duration: 3, repeat: Infinity, delay: 0.5 }}
-                  style={{ position: 'absolute', top: -16, right: -16, background: 'var(--bg-surface)', border: '1px solid rgba(16,185,129,0.3)', borderRadius: 'var(--r-lg)', padding: '0.65rem 1rem', boxShadow: 'var(--shadow-lg)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}
+                  style={{ position: 'absolute', top: -46, right: -16, background: 'var(--bg-surface)', border: '1px solid rgba(16,185,129,0.3)', borderRadius: 'var(--r-lg)', padding: '0.65rem 1rem', boxShadow: 'var(--shadow-lg)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}
                 >
                   <div style={{ width: 32, height: 32, borderRadius: '50%', background: 'var(--success-light)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                     <i className="bi bi-shield-fill-check" style={{ color: 'var(--success)', fontSize: '0.9rem' }} />
@@ -233,13 +231,13 @@ export default function HomePage() {
                 <motion.div
                   animate={{ y: [0, 8, 0] }}
                   transition={{ duration: 3.5, repeat: Infinity, delay: 1 }}
-                  style={{ position: 'absolute', bottom: -14, left: -16, background: 'var(--bg-surface)', border: '1px solid var(--border-light)', borderRadius: 'var(--r-lg)', padding: '0.65rem 1rem', boxShadow: 'var(--shadow-lg)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}
+                  style={{ position: 'absolute', bottom: -46, left: -16, background: 'var(--bg-surface)', border: '1px solid var(--border-light)', borderRadius: 'var(--r-lg)', padding: '0.65rem 1rem', boxShadow: 'var(--shadow-lg)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}
                 >
                   <div style={{ width: 32, height: 32, borderRadius: '50%', background: 'var(--primary-light)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                     <i className="bi bi-calendar-check-fill" style={{ color: 'var(--primary)', fontSize: '0.9rem' }} />
                   </div>
                   <div>
-                    <div style={{ fontFamily: 'Outfit', fontWeight: 700, fontSize: '0.8rem', color: 'var(--text-main)' }}>Instant Booking</div>
+                    <div style={{ fontFamily: 'Outfit', fontWeight: 700, fontSize: '0.8rem', color: 'var(--text-main)' }}>Online Booking</div>
                     <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Request sent</div>
                   </div>
                 </motion.div>
@@ -250,17 +248,17 @@ export default function HomePage() {
       </section>
 
       {/* ── STATS BAND ── */}
-      <div style={{ background: 'var(--bg-surface)', borderTop: '1px solid var(--border-subtle)', borderBottom: '1px solid var(--border-subtle)' }}>
+      {stats && (<div style={{ background: 'var(--bg-surface)', borderTop: '1px solid var(--border-subtle)', borderBottom: '1px solid var(--border-subtle)' }}>
         <div className="container py-5">
           <div className="row g-4">
             {STATS.map(s => (
               <div className="col-6 col-md-3" key={s.label}>
-                <CounterStat {...s} />
+                <CounterStat num={stats[s.key].toLocaleString()} label={s.label} icon={s.icon} color={s.color} />
               </div>
             ))}
           </div>
         </div>
-      </div>
+      </div>)}
 
       {/* ── BROWSE PROPERTIES ── */}
       <div className="container py-5 my-2">
@@ -280,7 +278,7 @@ export default function HomePage() {
             <button
               key={t.value}
               id={`type-filter-${t.value || 'all'}`}
-              onClick={() => setActiveType(t.value)}
+              onClick={() => { if (t.value !== activeType) { setFeaturedLoading(true); setActiveType(t.value) } }}
               className="btn-rh d-flex align-items-center gap-2"
               style={{
                 padding: '0.5rem 1.1rem',
@@ -376,37 +374,6 @@ export default function HomePage() {
         </div>
       </div>
 
-      {/* ── TESTIMONIALS ── */}
-      <div style={{ background: 'var(--bg-surface)', borderTop: '1px solid var(--border-subtle)', borderBottom: '1px solid var(--border-subtle)' }}>
-        <div className="container py-5 my-2">
-          <div className="text-center mb-5">
-            <span className="section-label">Student Stories</span>
-            <h2 className="section-heading">What Students Say</h2>
-          </div>
-          <div className="row g-4">
-            {TESTIMONIALS.map((t, i) => (
-              <div className="col-md-4 animate-fade-up" style={{ animationDelay: `${i * 100}ms` }} key={t.name}>
-                <div style={{ background: 'var(--bg-elevated)', borderRadius: 'var(--r-xl)', padding: '2rem', border: '1px solid var(--border-subtle)', height: '100%' }}>
-                  <div style={{ display: 'flex', gap: '0.25rem', marginBottom: '1rem' }}>
-                    {[...Array(5)].map((_, j) => <i key={j} className="bi bi-star-fill" style={{ color: 'var(--amber)', fontSize: '0.9rem' }} />)}
-                  </div>
-                  <p style={{ color: 'var(--text-sub)', fontSize: '0.92rem', lineHeight: 1.7, marginBottom: '1.5rem', fontStyle: 'italic' }}>"{t.text}"</p>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
-                    <div style={{ width: 44, height: 44, borderRadius: '50%', background: 'linear-gradient(135deg, var(--primary), var(--accent))', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'Outfit', fontWeight: 700, color: 'white', fontSize: '1rem', flexShrink: 0 }}>
-                      {t.avatar}
-                    </div>
-                    <div>
-                      <div style={{ fontFamily: 'Outfit', fontWeight: 700, fontSize: '0.92rem', color: 'var(--text-main)' }}>{t.name}</div>
-                      <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{t.role}</div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-
       {/* ── MAP CTA ── */}
       <div style={{ position: 'relative', overflow: 'hidden', background: 'linear-gradient(135deg, var(--primary-dark) 0%, #0d1b3e 100%)' }}>
         <div style={{ position: 'absolute', width: 600, height: 600, borderRadius: '50%', background: 'radial-gradient(circle, rgba(6,182,212,0.15) 0%, transparent 70%)', top: '-30%', right: '-10%', filter: 'blur(60px)', pointerEvents: 'none' }} />
@@ -418,7 +385,7 @@ export default function HomePage() {
               Explore Listings on the Map
             </h2>
             <p style={{ color: 'rgba(255,255,255,0.6)', maxWidth: 480, margin: '0 auto 2rem', fontSize: '1rem', lineHeight: 1.7 }}>
-              See available properties plotted in real-time across Kathmandu, Pokhara, Lalitpur and beyond.
+              See available properties plotted across Kathmandu, Pokhara, Lalitpur and beyond.
             </p>
             <button id="map-cta-btn" onClick={() => navigate('/search')} className="btn-rh btn-rh-accent" style={{ padding: '0.9rem 2.5rem', fontSize: '1rem' }}>
               Open Map Search <i className="bi bi-arrow-right ms-2" />

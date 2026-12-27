@@ -1,146 +1,63 @@
 import React, { useRef, useEffect, useState } from 'react'
-import { getFullImageUrl } from '@/api/axios'
+import 'pannellum/build/pannellum.css'
+import { getFullImageUrl, showFallbackImage } from '@/api/axios'
 
-/**
- * Viewer360 — True equirectangular 360° panorama viewer using Pannellum.
- * ALL React hooks are at the TOP LEVEL unconditionally (Rules of Hooks compliant).
- */
-export default function Viewer360({ images = [], isOpen, onClose }) {
-  const viewerContainerRef = useRef(null)
-  const viewerInstanceRef = useRef(null)
-  const [currentIdx, setCurrentIdx] = useState(0)
-  const [scriptReady, setScriptReady] = useState(!!window.pannellum)
-  const [loadError, setLoadError] = useState(false)
-  const [errorMsg, setErrorMsg] = useState('')
+const autoRotate = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 0 : -2
 
-  // ── Load Pannellum script once ──────────────────────────────────
+/** One panorama. The parent gives it a new key per image, so each starts from a clean state. */
+function Panorama({ url }) {
+  const containerRef = useRef(null)
+  const [failed, setFailed] = useState(false)
+
   useEffect(() => {
-    if (window.pannellum) {
-      setScriptReady(true)
-      return
-    }
-    // Use local npm pannellum build
-    const pannellumBuildUrl = '/node_modules/pannellum/build/pannellum.js'
-    const cdnUrl = 'https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/pannellum.js'
-
-    // Inject CSS
-    if (!document.getElementById('pannellum-css')) {
-      const link = document.createElement('link')
-      link.id = 'pannellum-css'
-      link.rel = 'stylesheet'
-      link.href = 'https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/pannellum.css'
-      document.head.appendChild(link)
-    }
-
-    // Inject JS (try CDN first, most reliable)
-    const injectScript = (url) => {
-      const script = document.createElement('script')
-      script.id = 'pannellum-js'
-      script.src = url
-      script.async = true
-      script.onload = () => setScriptReady(true)
-      script.onerror = () => {
-        // CDN failed — set ready anyway, will use fallback
-        setScriptReady(true)
-      }
-      document.head.appendChild(script)
-      return script
-    }
-
-    if (!document.getElementById('pannellum-js')) {
-      injectScript(cdnUrl)
-    }
-  }, [])
-
-  // ── Lock body scroll when open ──────────────────────────────────
-  useEffect(() => {
-    document.body.style.overflow = isOpen ? 'hidden' : ''
-    return () => { document.body.style.overflow = '' }
-  }, [isOpen])
-
-  // ── Init / re-init Pannellum when conditions change ─────────────
-  useEffect(() => {
-    // Destroy previous instance
-    if (viewerInstanceRef.current) {
-      try { viewerInstanceRef.current.destroy() } catch (_) {}
-      viewerInstanceRef.current = null
-    }
-
-    if (!isOpen || !scriptReady || !viewerContainerRef.current) return
-    const safeImages = Array.isArray(images) ? images : []
-    if (safeImages.length === 0) return
-
-    const img = safeImages[currentIdx] || safeImages[0]
-    const rawUrl = img?.imageUrl || img?.tourUrl || (typeof img === 'string' ? img : null)
-    const imageUrl = getFullImageUrl(rawUrl)
-
-    if (!imageUrl || imageUrl.includes('placehold.co')) {
-      setLoadError(true)
-      setErrorMsg('No valid 360° image URL found.')
-      return
-    }
-
-    setLoadError(false)
-    setErrorMsg('')
-
-    const pnl = window.pannellum
-    if (!pnl || typeof pnl.viewer !== 'function') {
-      // Pannellum not loaded — use fallback
-      setLoadError(true)
-      setErrorMsg('360° viewer loading...')
-      return
-    }
-
-    try {
-      viewerInstanceRef.current = pnl.viewer(viewerContainerRef.current, {
-        type: 'equirectangular',
-        panorama: imageUrl,
-        autoLoad: true,
-        autoRotate: -2,
-        autoRotateInactivityDelay: 3000,
-        showZoomCtrl: true,
-        showFullscreenCtrl: false,
-        compass: false,
-        mouseZoom: true,
-        hfov: 100,
-        pitch: 0,
-        yaw: 0,
-        minHfov: 50,
-        maxHfov: 120,
-        backgroundColor: [14, 17, 36],
-        hotSpots: [],
+    let viewer = null
+    let closed = false
+    // Pannellum is large and rarely needed, so it is only downloaded when a tour is opened
+    import('pannellum/build/pannellum.js')
+      .then(() => {
+        if (closed) return
+        viewer = window.pannellum.viewer(containerRef.current, {
+          type: 'equirectangular',
+          panorama: url,
+          autoLoad: true,
+          autoRotate,
+          autoRotateInactivityDelay: 3000,
+          showFullscreenCtrl: false,
+          hfov: 100,
+          minHfov: 50,
+          maxHfov: 120,
+          backgroundColor: [0.055, 0.067, 0.141],
+        })
+        viewer.on('error', () => setFailed(true)) // for example when the device has no WebGL
       })
-    } catch (err) {
-      console.error('Pannellum init error:', err)
-      setLoadError(true)
-      setErrorMsg('Could not initialize 360° viewer.')
-    }
-
+      .catch(() => { if (!closed) setFailed(true) })
     return () => {
-      if (viewerInstanceRef.current) {
-        try { viewerInstanceRef.current.destroy() } catch (_) {}
-        viewerInstanceRef.current = null
-      }
+      closed = true
+      viewer?.destroy()
     }
-  }, [isOpen, scriptReady, currentIdx, images])
+  }, [url])
 
-  // ── Cleanup on unmount ──────────────────────────────────────────
+  return failed ? <FallbackPanorama src={url} /> : <div ref={containerRef} style={{ width: '100%', height: '100%' }} />
+}
+
+/** Full-screen 360° tour. `images` are { imageUrl } rows. */
+export default function Viewer360({ images = [], isOpen, onClose }) {
+  const [currentIdx, setCurrentIdx] = useState(0)
+
   useEffect(() => {
+    if (!isOpen) return
+    const onKey = (e) => { if (e.key === 'Escape') onClose() }
+    document.body.style.overflow = 'hidden'
+    window.addEventListener('keydown', onKey)
     return () => {
-      if (viewerInstanceRef.current) {
-        try { viewerInstanceRef.current.destroy() } catch (_) {}
-        viewerInstanceRef.current = null
-      }
+      document.body.style.overflow = ''
+      window.removeEventListener('keydown', onKey)
     }
-  }, [])
-
-  // ─────────────────────────────────────────────────────────────────
-  // All hooks above — no conditional hooks below this line
-  // ─────────────────────────────────────────────────────────────────
+  }, [isOpen, onClose])
 
   if (!isOpen) return null
 
-  const safeImages = Array.isArray(images) ? images : []
+  const current = images[currentIdx] || images[0]
 
   return (
     <div
@@ -176,13 +93,13 @@ export default function Viewer360({ images = [], isOpen, onClose }) {
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           {/* Image index dots */}
-          {safeImages.length > 1 && safeImages.map((_, i) => (
+          {images.length > 1 && images.map((_, i) => (
             <button
               key={i}
-              onClick={() => { setCurrentIdx(i); setLoadError(false) }}
-              title={`View ${i + 1}`}
+              onClick={() => { setCurrentIdx(i) }}
+              aria-label={`Panorama ${i + 1} of ${images.length}`}
               style={{
-                width: 9, height: 9, borderRadius: '50%', border: 'none', cursor: 'pointer', padding: 0,
+                width: 14, height: 14, borderRadius: '50%', border: 'none', cursor: 'pointer', padding: 0,
                 background: currentIdx === i ? '#0f766e' : 'rgba(255,255,255,0.3)',
                 transition: 'background 0.2s, transform 0.2s',
                 transform: currentIdx === i ? 'scale(1.3)' : 'scale(1)',
@@ -211,23 +128,10 @@ export default function Viewer360({ images = [], isOpen, onClose }) {
 
       {/* ── Main Viewer ─────────────────────────────────────────── */}
       <div style={{ flex: 1, position: 'relative', overflow: 'hidden' }}>
-        {/* Pannellum target div — always mounted, pannellum attaches here */}
-        <div
-          ref={viewerContainerRef}
-          style={{ width: '100%', height: '100%', display: loadError ? 'none' : 'block' }}
-        />
-
-        {/* Fallback panoramic viewer */}
-        {loadError && safeImages.length > 0 && (
-          <FallbackPanorama
-            images={safeImages}
-            currentIdx={currentIdx}
-            errorMsg={errorMsg}
-          />
-        )}
+        {current && <Panorama key={current.id || current.imageUrl} url={getFullImageUrl(current.imageUrl)} />}
 
         {/* No images state */}
-        {safeImages.length === 0 && (
+        {images.length === 0 && (
           <div style={{
             position: 'absolute', inset: 0,
             display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -244,7 +148,7 @@ export default function Viewer360({ images = [], isOpen, onClose }) {
       </div>
 
       {/* ── Controls hint ───────────────────────────────────────── */}
-      {safeImages.length > 0 && (
+      {images.length > 0 && (
         <div style={{
           display: 'flex', justifyContent: 'center', gap: 28, padding: '0.6rem 1rem',
           borderTop: '1px solid rgba(255,255,255,0.05)', flexShrink: 0,
@@ -267,19 +171,12 @@ export default function Viewer360({ images = [], isOpen, onClose }) {
 }
 
 // ── Fallback: simple horizontal-pan panorama viewer ────────────────
-function FallbackPanorama({ images, currentIdx, errorMsg }) {
+function FallbackPanorama({ src }) {
   const [offsetX, setOffsetX] = useState(0)
   const [dragging, setDragging] = useState(false)
   const startXRef = useRef(0)
   const startOffRef = useRef(0)
   const imgRef = useRef(null)
-
-  const img = images[currentIdx] || images[0]
-  const rawUrl = img?.imageUrl || img?.tourUrl || (typeof img === 'string' ? img : null)
-  const src = getFullImageUrl(rawUrl)
-
-  // Reset pan when image changes
-  useEffect(() => { setOffsetX(0) }, [currentIdx])
 
   const onStart = (clientX) => {
     setDragging(true)
@@ -289,7 +186,7 @@ function FallbackPanorama({ images, currentIdx, errorMsg }) {
   const onMove = (clientX) => {
     if (!dragging) return
     const delta = clientX - startXRef.current
-    const maxPan = imgRef.current ? (imgRef.current.naturalWidth / 2 || 600) : 600
+    const maxPan = Math.max(0, ((imgRef.current?.offsetWidth || 0) - window.innerWidth) / 2)
     const clamped = Math.max(-maxPan, Math.min(maxPan, startOffRef.current + delta))
     setOffsetX(clamped)
   }
@@ -297,13 +194,13 @@ function FallbackPanorama({ images, currentIdx, errorMsg }) {
 
   return (
     <div
-      style={{ width: '100%', height: '100%', overflow: 'hidden', cursor: dragging ? 'grabbing' : 'ew-resize', position: 'relative', background: '#0e1124' }}
+      style={{ width: '100%', height: '100%', overflow: 'hidden', cursor: dragging ? 'grabbing' : 'ew-resize', position: 'relative', background: '#0e1124', touchAction: 'none' }}
       onMouseDown={e => onStart(e.clientX)}
       onMouseMove={e => onMove(e.clientX)}
       onMouseUp={onEnd}
       onMouseLeave={onEnd}
       onTouchStart={e => onStart(e.touches[0].clientX)}
-      onTouchMove={e => { e.preventDefault(); onMove(e.touches[0].clientX) }}
+      onTouchMove={e => onMove(e.touches[0].clientX)}
       onTouchEnd={onEnd}
     >
       <img
@@ -322,7 +219,7 @@ function FallbackPanorama({ images, currentIdx, errorMsg }) {
           pointerEvents: 'none',
           userSelect: 'none',
         }}
-        onError={e => { e.target.src = 'https://placehold.co/1800x900/0e1124/666?text=360+Image+Error' }}
+        onError={showFallbackImage}
       />
 
       {/* Hint overlay */}

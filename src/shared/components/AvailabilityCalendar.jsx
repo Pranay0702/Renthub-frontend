@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react'
+import { toLocalDateString } from '@/shared/utils/dates'
 
 const STATUS_STYLE = {
   AVAILABLE: { bg: 'rgba(16, 185, 129, 0.08)', border: '1px solid rgba(16, 185, 129, 0.35)', color: '#34d399', label: 'Available' },
@@ -28,7 +29,7 @@ export default function AvailabilityCalendar({ slots = [], editable = false, onS
     for (let i = 0; i < 28; i++) {
       const d = new Date(startSunday)
       d.setDate(startSunday.getDate() + i)
-      const key = d.toISOString().split('T')[0]
+      const key = toLocalDateString(d)
       const isPast = d < today
 
       days.push({

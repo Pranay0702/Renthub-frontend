@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
-import api from '@/api/axios'
-import { notifySuccess, notifyError, notifyInfo } from '@/shared/utils/toast'
+import { errorMessage } from '@/api/axios'
+import { reportProperty } from '@/services/propertyService'
+import { notifySuccess, notifyError } from '@/shared/utils/toast'
 
 export default function ReportModal({ propertyId, propertyTitle, onClose }) {
   const [reason, setReason] = useState('')
@@ -11,11 +12,11 @@ export default function ReportModal({ propertyId, propertyTitle, onClose }) {
     if (!reason.trim()) return notifyError('Please describe the issue')
     setSubmitting(true)
     try {
-      await api.post('/reports', { propertyId, reason: reason.trim() })
+      await reportProperty(propertyId, reason.trim())
       notifySuccess('Report submitted. Our team will review it.')
       onClose()
     } catch (err) {
-      notifyError(err.response?.data?.message || 'Failed to submit report')
+      notifyError(errorMessage(err, 'Failed to submit report'))
     } finally {
       setSubmitting(false)
     }

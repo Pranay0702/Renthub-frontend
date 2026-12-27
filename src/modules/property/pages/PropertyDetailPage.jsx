@@ -1,15 +1,22 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react'
-import { useParams, useNavigate, Link } from 'react-router-dom'
-import { notifySuccess, notifyError, notifyInfo } from '@/shared/utils/toast'
+import React, { useState, useEffect, useRef } from 'react'
+import { useParams, useNavigate, useLocation, Link } from 'react-router-dom'
+import { notifySuccess, notifyError } from '@/shared/utils/toast'
 import { useAuth } from '@/modules/auth/context/AuthContext'
+import { useFavorites } from '@/modules/favorites/FavoritesContext'
 import Viewer360 from '@/modules/property/components/Viewer360'
 import PropertyCard from '@/modules/property/components/PropertyCard'
-import api, { getFullImageUrl } from '@/api/axios'
+import { errorMessage, getFullImageUrl, NO_IMAGE, showFallbackImage } from '@/api/axios'
+import * as propertyService from '@/services/propertyService'
+import { createBooking, getMyBookings } from '@/services/bookingService'
+import { findThread, sendMessage } from '@/services/messageService'
 import ReportModal from '@/shared/components/ReportModal'
 import RoomPicker from '@/shared/components/RoomPicker'
 import RentHubMap from '@/shared/components/RentHubMap'
-import { findConversationId, loadConversationThread } from '@/shared/utils/messaging'
 import { getListingStatusLabel } from '@/shared/utils/listingStatus'
+import { wasAccepted } from '@/shared/utils/bookingStatus'
+import { daysFromToday } from '@/shared/utils/dates'
+import { addressLine, rupees, titleCase } from '@/shared/utils/format'
+import { GENDER_PREFERENCES } from '@/shared/utils/constants'
 
 // ── Amenity icon helper ──────────────────────────────────────────
 const getAmenityIcon = (name) => {
@@ -38,15 +45,8 @@ function ReviewSection({ propertyId }) {
    const [alreadyReviewed, setAlreadyReviewed] = useState(false)
 
    useEffect(() => {
-      api.get(`/reviews/property/${propertyId}`)
-         .then(res => {
-            const data = res.data.data || res.data
-            let list = []
-            if (data && Array.isArray(data.reviews)) {
-               list = data.reviews
-            } else {
-               list = data.content || (Array.isArray(data) ? data : [])
-            }
+      propertyService.getReviews(propertyId)
+         .then(list => {
             setReviews(list)
             if (user) setAlreadyReviewed(list.some(r => r.reviewerId === user.id))
          })
@@ -56,15 +56,8 @@ function ReviewSection({ propertyId }) {
 
    useEffect(() => {
       if (!user || user.role !== 'STUDENT') return
-      api.get('/bookings/my')
-         .then(res => {
-            const bookings = res.data.data || []
-            const eligible = bookings.some(b =>
-               b.propertyId === propertyId &&
-               (b.status === 'CONFIRMED' || b.status === 'APPROVED' || b.status === 'COMPLETED')
-            )
-            setCanReview(eligible)
-         })
+      getMyBookings()
+         .then(bookings => setCanReview(bookings.some(b => b.propertyId === propertyId && wasAccepted(b.status))))
          .catch(() => setCanReview(false))
    }, [propertyId, user])
 
@@ -79,15 +72,13 @@ function ReviewSection({ propertyId }) {
       if (!form.comment.trim()) return notifyError('Please write a review comment')
       setSubmitting(true)
       try {
-         const res = await api.post('/reviews', { propertyId, rating: form.rating, comment: form.comment })
-         const newReview = res.data.data
+         const newReview = await propertyService.addReview({ propertyId, rating: form.rating, comment: form.comment.trim() })
          setReviews(prev => [newReview, ...prev])
          setForm({ rating: 0, comment: '' })
          setAlreadyReviewed(true)
          notifySuccess('Review submitted!')
       } catch (err) {
-         const msg = err.response?.data?.message || err.response?.data?.error || 'Failed to submit review'
-         notifyError(msg)
+         notifyError(errorMessage(err, 'Failed to submit review'))
       } finally { setSubmitting(false) }
    }
 
@@ -200,12 +191,12 @@ function ReviewSection({ propertyId }) {
 }
 
 // ── Similar Properties sub-component ────────────────────────────
-function SimilarProperties({ propertyId, type, city }) {
+function SimilarProperties({ propertyId }) {
    const [similar, setSimilar] = useState([])
 
    useEffect(() => {
-      api.get(`/recommendations/similar/${propertyId}`)
-         .then(res => setSimilar(res.data.data || []))
+      propertyService.getSimilar(propertyId)
+         .then(setSimilar)
          .catch(() => setSimilar([]))
    }, [propertyId])
 
@@ -256,11 +247,13 @@ export default function PropertyDetailPage() {
 
    const [property, setProperty] = useState(null)
    const [loading, setLoading] = useState(true)
-   const [bookingForm, setBookingForm] = useState({ moveInDate: '', durationMonths: 12 })
+   const location = useLocation()
+   const { isSaved: isSavedListing, toggle } = useFavorites()
+   const [bookingForm, setBookingForm] = useState({ moveInDate: '', durationMonths: 12, message: '' })
    const [selectedRoomId, setSelectedRoomId] = useState(null)
    const [rooms, setRooms] = useState([])
    const [bookingLoading, setBookingLoading] = useState(false)
-   const [isSaved, setIsSaved] = useState(false)
+   const isSaved = isSavedListing(id)
    const [activeImg, setActiveImg] = useState(0)
    const [show360Modal, setShow360Modal] = useState(false)
    const [showAllPhotos, setShowAllPhotos] = useState(false)
@@ -268,7 +261,9 @@ export default function PropertyDetailPage() {
    const [showMsgModal, setShowMsgModal] = useState(false)
    const [msgText, setMsgText] = useState('')
    const [msgSending, setMsgSending] = useState(false)
-   const [msgCount, setMsgCount] = useState(0)
+   const [thread, setThread] = useState([])
+   const landlordReplied = thread.some(m => m.senderId === property?.landlordId)
+   const msgCount = landlordReplied ? 0 : thread.filter(m => m.senderId === user?.id).length
    const [collegeDistances, setCollegeDistances] = useState([])
    const viewRecordedRef = useRef(false)
    const [showReport, setShowReport] = useState(false)
@@ -277,16 +272,15 @@ export default function PropertyDetailPage() {
 
    useEffect(() => {
       window.scrollTo(0, 0)
-      api.get(`/properties/${id}`)
-         .then(res => {
-            const p = res.data.data
+      propertyService.getProperty(id)
+         .then(p => {
             setProperty(p)
             const list = p.rooms || []
             setRooms(list)
             const firstAvail = list.find(r => r.availabilityStatus === 'AVAILABLE')
             if (firstAvail) setSelectedRoomId(firstAvail.id)
          })
-         .catch(() => notifyError('Property not found'))
+         .catch(err => { if (err.response?.status !== 404) notifyError(errorMessage(err, 'Could not load this listing')) })
          .finally(() => setLoading(false))
    }, [id])
 
@@ -295,35 +289,26 @@ export default function PropertyDetailPage() {
       if (user.role === 'LANDLORD' && property.landlordId === user.id) return
       if (user.role === 'ADMIN') return
       viewRecordedRef.current = true
-      api.post(`/properties/${property.id}/view`).catch(() => {})
+      propertyService.recordView(property.id).catch(() => {})
    }, [property?.id, property?.landlordId, user])
 
-   // Fetch saved state once property is loaded and user is logged in
-   useEffect(() => {
-      if (!user || !id) return
-      api.get(`/favorites/check/${id}`)
-         .then(res => setIsSaved(res.data.data))
-         .catch(() => { })
-   }, [id, user])
-
-   // Load how many messages student already sent to this landlord about this property
    useEffect(() => {
       if (!property?.id) return
-      api.get(`/colleges/property/${property.id}/distances`)
-         .then(res => setCollegeDistances((res.data.data || []).slice(0, 5)))
+      propertyService.getCollegeDistances(property.id)
+         .then(list => setCollegeDistances(list.slice(0, 5)))
          .catch(() => setCollegeDistances([]))
    }, [property?.id])
 
    useEffect(() => {
       if (!user || !property || user.role !== 'STUDENT') return
-      findConversationId(api, property.id, property.landlordId, user.role)
-         .then(convId => convId ? loadConversationThread(api, convId) : [])
-         .then(msgs => setMsgCount(msgs.filter(m => m.senderId === user.id).length))
-         .catch(() => setMsgCount(0))
+      findThread(property.landlordId, property.id).then(setThread).catch(() => {})
    }, [user, property])
 
+   // After signing in, come back to this listing
+   const goToLogin = () => navigate('/login', { state: { from: location } })
+
    const handleOpenMsg = () => {
-      if (!user) return navigate('/login')
+      if (!user) return goToLogin()
       setShowMsgModal(true)
    }
 
@@ -334,35 +319,29 @@ export default function PropertyDetailPage() {
       if (msgCount >= MAX_INITIAL) return
       setMsgSending(true)
       try {
-         await api.post('/messages', {
-            receiverId: property.landlordId,
-            propertyId: property.id,
-            content: msgText.trim(),
-         })
-         setMsgCount(prev => prev + 1)
+         const sent = await sendMessage(property.landlordId, property.id, msgText.trim())
+         setThread(prev => [...prev, sent])
          setMsgText('')
          notifySuccess('Message sent!')
-         if (msgCount + 1 >= MAX_INITIAL) {
-            setTimeout(() => { setShowMsgModal(false); navigate('/messages') }, 1200)
-         }
       } catch (err) {
-         notifyError(err.response?.data?.message || 'Failed to send message')
+         notifyError(errorMessage(err, 'Failed to send message'))
       } finally { setMsgSending(false) }
    }
 
-   const handleSave = async () => {
-      if (!user) return navigate('/login')
+   const handleSave = () => (user ? toggle(property.id) : goToLogin())
+
+   const handleDelete = async () => {
+      if (!window.confirm('Delete this listing? This cannot be undone.')) return
       try {
-         const res = await api.post(`/favorites/${property.id}`)
-         const saved = res.data.data?.saved ?? res.data.data
-         setIsSaved(!!saved)
-         notifySuccess(saved ? 'Saved to favorites' : 'Removed from favorites')
-      } catch { notifyError('Failed to save') }
+         await propertyService.deleteProperty(property.id)
+         notifySuccess('Listing deleted')
+         navigate('/landlord/dashboard')
+      } catch (err) { notifyError(errorMessage(err, 'Could not delete this listing')) }
    }
 
    const handleShare = () => {
       if (navigator.share) {
-         navigator.share({ title: property.title, url: window.location.href })
+         navigator.share({ title: property.title, url: window.location.href }).catch(() => {}) // the user closed the share sheet
       } else {
          navigator.clipboard.writeText(window.location.href)
             .then(() => notifySuccess('Link copied to clipboard!'))
@@ -372,14 +351,9 @@ export default function PropertyDetailPage() {
 
    const handleBooking = async (e) => {
       e.preventDefault()
-      if (!user) return navigate('/login')
+      if (!user) return goToLogin()
       if (!bookingForm.moveInDate) return notifyError('Please select a move-in date')
-      // Ensure date is today or future
-      const selectedDate = new Date(bookingForm.moveInDate)
-      selectedDate.setHours(0, 0, 0, 0)
-      const today = new Date()
-      today.setHours(0, 0, 0, 0)
-      if (selectedDate < today) return notifyError('Move-in date must be today or a future date')
+      if (bookingForm.moveInDate < daysFromToday(1)) return notifyError('The move-in date must be after today')
       if (rooms.length > 0 && !selectedRoomId) return notifyError('Please select a room')
       setBookingLoading(true)
       try {
@@ -387,18 +361,19 @@ export default function PropertyDetailPage() {
             propertyId: property.id,
             moveInDate: bookingForm.moveInDate,
             durationMonths: Number(bookingForm.durationMonths),
+            message: bookingForm.message.trim() || undefined,
          }
          if (selectedRoomId) payload.roomId = selectedRoomId
-         await api.post('/bookings', payload)
+         await createBooking(payload)
          notifySuccess('Lease request sent successfully!')
-         setBookingForm({ moveInDate: '', durationMonths: 12 })
+         setBookingForm({ moveInDate: '', durationMonths: 12, message: '' })
+         navigate('/student/bookings')
       } catch (err) {
-         const msg = err.response?.data?.message || err.response?.data?.error || 'Booking failed. Please try again.'
-         notifyError(msg)
+         notifyError(errorMessage(err, 'Booking failed. Please try again.'))
       } finally { setBookingLoading(false) }
    }
 
-   const imageCount = property?.images?.length || 0
+   const imageCount = (property?.images || []).filter(i => !i.is360).length
 
    useEffect(() => {
       if (imageCount <= 1) return
@@ -429,18 +404,18 @@ export default function PropertyDetailPage() {
       </div>
    )
 
-   const normalImages = property.images || []
+   const normalImages = (property.images || []).filter(i => !i.is360)
 
    const goPrevImage = () => setActiveImg(i => (i - 1 + normalImages.length) % normalImages.length)
    const goNextImage = () => setActiveImg(i => (i + 1) % normalImages.length)
    const images360 = (property.tours360 || []).map(t => ({ imageUrl: t.tourUrl, id: t.id }))
-      .concat(property.images?.filter(i => i.is360 || i['360']) || [])
+      .concat(property.images?.filter(i => i.is360) || [])
 
 
 
    const displayImg = normalImages.length > 0
       ? getFullImageUrl(normalImages[activeImg]?.imageUrl) || getFullImageUrl(normalImages[0]?.imageUrl)
-      : 'https://placehold.co/1200x800?text=No+Photo+Available'
+      : NO_IMAGE
 
    return (
       <div style={{ background: 'var(--bg-main)', minHeight: '100vh' }}>
@@ -454,11 +429,11 @@ export default function PropertyDetailPage() {
                {/* Main image */}
                <div className="col-12 col-md-8 h-100 position-relative p-0 pe-md-1">
                   <img
-                     src={displayImg}
+                     key={displayImg} src={displayImg} onError={showFallbackImage}
                      className="w-100 h-100 object-fit-cover"
                      loading="lazy"
                      alt="Main"
-                     onError={e => { e.target.src = 'https://placehold.co/1200x800?text=Listing' }}
+                     
                   />
                   {normalImages.length > 1 && (
                      <>
@@ -480,7 +455,7 @@ export default function PropertyDetailPage() {
                   <div className="position-absolute top-0 start-0 p-4 d-flex gap-2">
                      <span className="badge px-3 py-2 rounded-pill shadow-sm text-white"
                         style={{ background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(8px)', border: '1px solid rgba(255,255,255,0.2)', fontSize: '0.8rem', fontWeight: 600 }}>
-                        <i className="bi bi-patch-check-fill text-success me-1" /> VERIFIED {property.propertyType || property.type}
+                        {property.landlordVerified && <><i className="bi bi-patch-check-fill text-success me-1" />Verified landlord · </>}{titleCase(property.propertyType)}
                      </span>
                      <span className="badge px-3 py-2 rounded-pill shadow-sm text-white"
                         style={{ background: 'linear-gradient(135deg, var(--primary), var(--primary-dark))', fontSize: '0.8rem', fontWeight: 600 }}>
@@ -523,7 +498,7 @@ export default function PropertyDetailPage() {
                <div className="col-12 col-md-4 h-100 d-none d-md-flex flex-column p-0 ps-md-1">
                   <div className="h-50 pb-1 w-100 position-relative overflow-hidden"
                      onClick={() => normalImages.length > 1 && setActiveImg(1)}>
-                     <img src={normalImages.length > 1 ? getFullImageUrl(normalImages[1].imageUrl) : 'https://placehold.co/600x400?text=Listing'}
+                     <img src={normalImages.length > 1 ? getFullImageUrl(normalImages[1].imageUrl) : NO_IMAGE} onError={showFallbackImage}
                         className="w-100 h-100 object-fit-cover"
                         style={{ cursor: normalImages.length > 1 ? 'pointer' : 'default', transition: 'transform 0.5s' }}
                         onMouseOver={e => { if (normalImages.length > 1) e.target.style.transform = 'scale(1.05)' }}
@@ -531,7 +506,7 @@ export default function PropertyDetailPage() {
                   </div>
                   <div className="h-50 pt-1 w-100 position-relative overflow-hidden"
                      onClick={() => normalImages.length > 2 && setActiveImg(2)}>
-                     <img src={normalImages.length > 2 ? getFullImageUrl(normalImages[2].imageUrl) : 'https://placehold.co/600x400?text=Listing'}
+                     <img src={normalImages.length > 2 ? getFullImageUrl(normalImages[2].imageUrl) : NO_IMAGE} onError={showFallbackImage}
                         className="w-100 h-100 object-fit-cover"
                         style={{ cursor: normalImages.length > 2 ? 'pointer' : 'default', transition: 'transform 0.5s' }}
                         onMouseOver={e => { if (normalImages.length > 2) e.target.style.transform = 'scale(1.05)' }}
@@ -570,7 +545,7 @@ export default function PropertyDetailPage() {
          </div>
 
          <div className="container pb-5">
-            <div className="row g-5">
+            <div className="row gx-lg-5 gy-5">
                {/* ── LEFT COLUMN ── */}
                <div className="col-lg-7 col-xl-8">
                   {/* Title block */}
@@ -580,7 +555,7 @@ export default function PropertyDetailPage() {
                      </h1>
                      <div className="text-muted fw-medium d-flex align-items-center gap-2 mb-4" style={{ fontSize: '1.1rem' }}>
                         <i className="bi bi-geo-alt-fill text-primary" style={{ fontSize: '1.2rem' }} />
-                        {property.address}, {property.district}, {property.city}
+                        {[property.address, property.district, property.city].filter(Boolean).join(', ')}
                      </div>
 
                      {/* Premium Info Strip */}
@@ -618,6 +593,27 @@ export default function PropertyDetailPage() {
                   {/* Description */}
                   <ExpandableDescription text={property.description} />
 
+                  <div className="mb-5 pb-5 border-bottom">
+                     <h3 className="fw-bolder text-main mb-4" style={{ fontFamily: 'Outfit', fontSize: '1.75rem', letterSpacing: '-0.5px' }}>Renting terms</h3>
+                     <dl className="row mb-0" style={{ fontSize: '1.02rem' }}>
+                        <dt className="col-5 col-sm-4 fw-medium text-muted">Security deposit</dt>
+                        <dd className="col-7 col-sm-8">{Number(property.securityDeposit) > 0 ? rupees(property.securityDeposit) : 'None'}</dd>
+                        <dt className="col-5 col-sm-4 fw-medium text-muted">Furnishing</dt>
+                        <dd className="col-7 col-sm-8">{titleCase(property.furnishingStatus) || 'Not given'}</dd>
+                        <dt className="col-5 col-sm-4 fw-medium text-muted">Who can rent</dt>
+                        <dd className="col-7 col-sm-8">{GENDER_PREFERENCES.find(([v]) => v === property.genderPreference)?.[1] || 'Open to all'}</dd>
+                        {property.rules && <>
+                           <dt className="col-5 col-sm-4 fw-medium text-muted">House rules</dt>
+                           <dd className="col-7 col-sm-8" style={{ whiteSpace: 'pre-line' }}>{property.rules}</dd>
+                        </>}
+                     </dl>
+                  </div>
+                  <div className="mb-5 pb-5 border-bottom">
+                     <h3 className="fw-bolder text-main mb-3" style={{ fontFamily: 'Outfit', fontSize: '1.75rem', letterSpacing: '-0.5px' }}>360° virtual tour</h3>
+                     {images360.length > 0 ? (
+                        <button className="btn-rh btn-rh-primary px-4" onClick={() => setShow360Modal(true)}><i className="bi bi-badge-vr me-2" />Start the tour</button>
+                     ) : <p className="text-muted mb-0">No 360° tour has been added for this listing.</p>}
+                  </div>
                   {/* Amenities */}
                   <div className="mb-5 pb-5 border-bottom">
                      <h3 className="fw-bolder text-main mb-4" style={{ fontFamily: 'Outfit', fontSize: '1.75rem', letterSpacing: '-0.5px' }}>
@@ -641,12 +637,12 @@ export default function PropertyDetailPage() {
                   </div>
 
                   {/* Map */}
-                  {property.latitude && property.longitude && (
+                  {property.latitude != null && property.longitude != null && (
                      <div className="mb-5 pb-5 border-bottom">
                         <h3 className="fw-bolder text-main mb-4" style={{ fontFamily: 'Outfit', fontSize: '1.75rem', letterSpacing: '-0.5px' }}>
                            Neighborhood Overview
                         </h3>
-                        <p className="text-muted mb-4" style={{ fontSize: '1.05rem' }}>{property.address}, {property.city}</p>
+                        <p className="text-muted mb-4" style={{ fontSize: '1.05rem' }}>{addressLine(property.address, property.city)}</p>
                         <div className="position-relative">
                            <RentHubMap
                               center={[property.latitude, property.longitude]}
@@ -656,7 +652,7 @@ export default function PropertyDetailPage() {
                            />
                            <div className="position-absolute bottom-0 start-0 m-4 px-4 py-3 rounded-pill shadow-lg text-main fw-bold"
                               style={{ zIndex: 500, background: 'var(--bg-surface)', border: '1px solid var(--border-light)' }}>
-                              <i className="bi bi-geo-alt-fill me-2 text-primary" /> {property.address}, {property.city}
+                              <i className="bi bi-geo-alt-fill me-2 text-primary" /> {addressLine(property.address, property.city)}
                            </div>
                         </div>
                      </div>
@@ -682,9 +678,9 @@ export default function PropertyDetailPage() {
                                     </div>
                                     <div className="text-end">
                                        <div className="fw-bold text-primary">{c.distanceKm?.toFixed(1)} km away</div>
-                                       {/* {c.estimatedWalkMinutes != null && (
-                                          <small className="text-muted">~{c.estimatedWalkMinutes} min walk</small>
-                                       )} */}
+                                       {c.distanceKm <= 5 && c.estimatedWalkMinutes != null && (
+                                          <small className="text-muted">about {c.estimatedWalkMinutes} min walk</small>
+                                       )}
                                     </div>
                                  </div>
                               </div>
@@ -701,10 +697,10 @@ export default function PropertyDetailPage() {
                   )}
 
                   <div className="mb-5 pb-5 border-bottom">
-                     <p className="text-muted mb-0">Move-in dates are flexible. Choose any future date when requesting a lease. All dates are available unless a room is already booked.</p>
+                     <p className="text-muted mb-0">Choose any date from tomorrow onwards as your move-in date. The landlord confirms it when approving your request.</p>
                   </div>
 
-                  {showStudentActions && <ReviewSection propertyId={id} />}
+                  <ReviewSection propertyId={id} />
                </div>
 
                {/* ── RIGHT SIDEBAR ── */}
@@ -721,8 +717,8 @@ export default function PropertyDetailPage() {
                      {/* Modern White Glassmorphic Request Card */}
                      <div className="card p-4 p-xl-5 shadow-xl border-0 mb-4" style={{ borderRadius: 'var(--radius-xl)', background: 'var(--bg-surface)', border: '1px solid var(--border-light)', boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.1)' }}>
                         {/* Price */}
-                        <div className="d-flex align-items-baseline gap-2 mb-4">
-                           <span className="fw-bolder text-main" style={{ fontFamily: 'Outfit', fontSize: '2.5rem', letterSpacing: '-1px' }}>
+                        <div className="d-flex flex-wrap align-items-baseline gap-2 mb-4">
+                           <span className="fw-bolder text-main" style={{ fontFamily: 'Outfit', fontSize: '2.5rem', letterSpacing: '-1px', whiteSpace: 'nowrap' }}>
                               Rs. {Number(displayRent || property.pricePerMonth).toLocaleString()}
                            </span>
                            <span className="text-muted fw-medium" style={{ fontSize: '1.1rem' }}>/ month{selectedRoom ? ` · ${selectedRoom.roomLabel}` : ''}</span>
@@ -743,7 +739,8 @@ export default function PropertyDetailPage() {
                                     <input
                                        type="date"
                                        className="bg-transparent border-0 text-main w-100 p-0 ps-1 fw-bold"
-                                       min={new Date().toISOString().split('T')[0]}
+                                       min={daysFromToday(1)}
+                                       aria-label="Lease start date"
                                        value={bookingForm.moveInDate}
                                        onChange={e => setBookingForm(p => ({ ...p, moveInDate: e.target.value }))}
                                        style={{ outline: 'none', boxShadow: 'none', fontSize: '1rem', fontFamily: 'Outfit' }}
@@ -757,12 +754,15 @@ export default function PropertyDetailPage() {
                                        onChange={e => setBookingForm(p => ({ ...p, durationMonths: Number(e.target.value) }))}
                                        style={{ outline: 'none', boxShadow: 'none', fontSize: '1rem', fontFamily: 'Outfit', backgroundPosition: 'right 0 center' }}
                                     >
-                                       {[3, 6, 9, 12, 18, 24].map(m => (
-                                          <option key={m} value={m}>{m} months</option>
+                                       {[1, 3, 6, 9, 12, 18, 24].map(m => (
+                                          <option key={m} value={m}>{m} month{m === 1 ? '' : 's'}</option>
                                        ))}
                                     </select>
                                  </div>
                               </div>
+                              <label className="form-label small fw-bold text-muted" htmlFor="booking-message">Message to the landlord (optional)</label>
+                              <textarea id="booking-message" className="form-control mb-3" rows={2} maxLength={500} value={bookingForm.message}
+                                 onChange={e => setBookingForm(p => ({ ...p, message: e.target.value }))} placeholder="Introduce yourself in a line or two" />
                            </>
                         )}
 
@@ -795,9 +795,10 @@ export default function PropertyDetailPage() {
                                  {(property.landlordName || 'L').charAt(0)}
                               </div>
                               <div>
-                                 <div className="fw-bolder text-main" style={{ fontFamily: 'Outfit', fontSize: '1.05rem' }}>Listed by {property.landlordName || 'Landlord'}</div>
+                                 <div className="fw-bolder text-main" style={{ fontFamily: 'Outfit', fontSize: '1.05rem' }}>Listed by {user ? <Link to={`/users/${property.landlordId}/profile`}>{property.landlordName}</Link> : property.landlordName}</div>
+                                 {property.landlordPhone && <div className="small"><i className="bi bi-telephone me-1" />{property.landlordPhone}</div>}
                                  <div className="text-muted d-flex align-items-center gap-1" style={{ fontSize: '0.8rem', fontWeight: 600 }}>
-                                    <i className="bi bi-shield-fill-check text-success" /> Verified Account
+                                    <i className={`bi ${property.landlordVerified ? 'bi-shield-fill-check text-success' : 'bi-shield'}`} /> {property.landlordVerified ? 'Verified landlord' : 'Not verified yet'}
                                  </div>
                               </div>
                            </div>
@@ -836,6 +837,11 @@ export default function PropertyDetailPage() {
                               <i className="bi bi-pencil-square" /> Edit Listing
                            </button>
                         )}
+                        {isOwner && (
+                           <button className="btn btn-outline-danger rounded-pill fw-bold py-3 flex-grow-1" onClick={handleDelete}>
+                              <i className="bi bi-trash me-2" />Delete
+                           </button>
+                        )}
                         {showStudentActions && (
                            <button
                               className="btn rounded-pill fw-bold py-3 flex-grow-1 border shadow-sm d-flex align-items-center justify-content-center gap-2 hover-lift"
@@ -862,7 +868,7 @@ export default function PropertyDetailPage() {
 
          {/* ── SIMILAR PROPERTIES ── */}
          <div style={{ background: 'var(--bg-surface)', borderTop: '1px solid var(--border-subtle)', paddingBottom: '3rem' }}>
-            <SimilarProperties propertyId={id} type={property.propertyType || property.type} city={property.city} />
+            <SimilarProperties propertyId={id} />
          </div>
 
          {/* ── DM MESSAGE MODAL (Instagram-style) ── */}
@@ -898,7 +904,7 @@ export default function PropertyDetailPage() {
                   </div>
 
                   {/* Cap warning banner */}
-                  {msgCount === 0 && (
+                  {msgCount === 0 && !landlordReplied && (
                      <div className="px-4 pt-4 pb-2">
                         <div className="rounded-3 p-3 d-flex gap-2 align-items-start" style={{ background: '#f0f4ff', border: '1px solid #c7d7ff' }}>
                            <i className="bi bi-shield-lock-fill mt-1" style={{ color: 'var(--primary)', flexShrink: 0 }} />
@@ -923,12 +929,12 @@ export default function PropertyDetailPage() {
                   ) : (
                      <div className="px-4 pb-4 pt-3">
                         {/* Progress dots */}
-                        <div className="d-flex gap-2 align-items-center mb-3">
+                        {!landlordReplied && <div className="d-flex gap-2 align-items-center mb-3">
                            {[0, 1].map(i => (
                               <div key={i} className="rounded-pill flex-grow-1" style={{ height: 4, background: i < msgCount ? 'var(--primary)' : 'var(--border-light)', transition: 'background 0.3s' }} />
                            ))}
                            <span className="text-muted ms-1" style={{ fontSize: '0.78rem', whiteSpace: 'nowrap' }}>{msgCount}/2 sent</span>
-                        </div>
+                        </div>}
 
                         <textarea
                            className="form-control rounded-3 border shadow-none mb-3"
