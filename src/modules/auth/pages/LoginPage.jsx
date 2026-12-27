@@ -1,13 +1,14 @@
+import Logo from '@/shared/components/Logo'
 import React, { useState } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { notifySuccess, notifyError } from '@/shared/utils/toast'
-import { motion } from 'framer-motion'
+import { m as motion } from 'framer-motion'
 import { errorMessage } from '@/api/axios'
 import { login as signIn } from '@/services/authService'
 import { useAuth } from '@/modules/auth/context/AuthContext'
 
 const FEATURES = [
-  { icon: 'bi-shield-fill-check', text: 'Verified landlords & listings' },
+  { icon: 'bi-shield-fill-check', text: 'See which landlords are verified' },
   { icon: 'bi-geo-alt-fill', text: 'Interactive map search' },
   { icon: 'bi-badge-vr-fill', text: '360° virtual room tours' },
   { icon: 'bi-chat-dots-fill', text: 'Direct messaging system' },
@@ -30,7 +31,6 @@ export default function LoginPage() {
     }
     if (name === 'password') {
       if (!value) return 'Password is required'
-      if (value.length < 6) return 'At least 6 characters'
     }
     return ''
   }
@@ -83,13 +83,13 @@ export default function LoginPage() {
       <div className="auth-side-panel d-none d-md-flex">
         <div style={{ position: 'relative', zIndex: 2 }}>
           <Link to="/" className="rh-brand mb-10" style={{ display: 'inline-flex', marginBottom: '3rem', fontSize: '2rem' }}>
-            <i className="bi bi-houses-fill me-2" />RentHub
+            <Logo height={46} className="text-white" />
           </Link>
           <h2 style={{ fontFamily: 'Outfit', fontWeight: 800, fontSize: '2.25rem', color: 'white', marginBottom: '1rem', lineHeight: 1.2 }}>
-            Nepal's smartest<br />rental platform
+            Student housing<br />in Nepal
           </h2>
           <p style={{ color: 'rgba(255,255,255,0.55)', fontSize: '1rem', marginBottom: '2.5rem', lineHeight: 1.7 }}>
-            Find verified rooms, apartments and hostels across Nepal with real photos, honest prices and instant booking.
+            Find rooms, apartments and hostels with real photos, clear prices and online booking.
           </p>
           <div className="d-flex flex-column gap-3">
             {FEATURES.map(f => (
@@ -114,7 +114,7 @@ export default function LoginPage() {
         >
           {/* Mobile brand */}
           <Link to="/" className="rh-brand d-flex d-md-none justify-content-center mb-4" style={{ fontSize: '1.75rem' }}>
-            <i className="bi bi-houses-fill me-2" />RentHub
+            <Logo height={40} />
           </Link>
 
           <div className="mb-6" style={{ marginBottom: '2rem' }}>

@@ -1,8 +1,9 @@
+import { useCities } from '@/shared/hooks/useCities'
 import React, { useState, useEffect, useCallback, useRef, memo } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { errorMessage, getFullImageUrl, showFallbackImage } from '@/api/axios'
+import { errorMessage, smallImage } from '@/api/axios'
 import { getAmenities, getColleges, searchProperties } from '@/services/propertyService'
-import { CITIES, FURNISHING, MAP_TILES, PROPERTY_TYPES as TYPES } from '@/shared/utils/constants'
+import { DEFAULT_CENTER, FURNISHING, MAP_TILES, PROPERTY_TYPES as TYPES } from '@/shared/utils/constants'
 import { rupees, titleCase } from '@/shared/utils/format'
 import PropertyCard from '@/modules/property/components/PropertyCard'
 import PropertyCardSkeleton from '@/shared/components/PropertyCardSkeleton'
@@ -11,18 +12,6 @@ import 'leaflet/dist/leaflet.css'
 import L from 'leaflet'
 import { MapContainer, TileLayer, Marker, Popup, useMapEvents } from 'react-leaflet'
 
-
-// City center coordinates for map initial view
-const CITY_COORDS = {
-  Kathmandu: [27.7172, 85.3240],
-  Lalitpur: [27.6644, 85.3188],
-  Bhaktapur: [27.6710, 85.4298],
-  Pokhara: [28.2096, 83.9856],
-  Chitwan: [27.5291, 84.3542],
-  Biratnagar: [26.4525, 87.2718],
-  Itahari: [26.6619, 87.2742],
-  default: [27.7172, 85.3240],
-}
 
 const EMPTY_FILTERS = {
   city: '', type: '', minPrice: '', maxPrice: '', keyword: '', sort: 'newest',
@@ -135,7 +124,7 @@ function makeCollegeIcon(name, isSelected) {
 const boundsText = (b) => [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()].map(n => n.toFixed(5)).join(',')
 
 /** Moves the map when the place in the address changes, and reports what it shows and when the visitor moves it. */
-function MapSync({ city, colleges, collegeId, bounds, onView, onUserMove }) {
+function MapSync({ city, cities, colleges, collegeId, bounds, onView, onUserMove }) {
   const movedByPage = useRef(false)
   const map = useMapEvents({
     dragstart: () => { movedByPage.current = false },
@@ -160,9 +149,10 @@ function MapSync({ city, colleges, collegeId, bounds, onView, onUserMove }) {
     if (college?.latitude && college?.longitude) {
       map.flyTo([college.latitude, college.longitude], 14, { duration: 1.2 })
     } else {
-      map.flyTo(CITY_COORDS[city] || CITY_COORDS.default, city ? 14 : 12, { duration: 1.2 })
+      const place = cities.find(c => c.name === city)
+      map.flyTo(place ? [place.latitude, place.longitude] : DEFAULT_CENTER, place ? 13 : 12, { duration: 1.2 })
     }
-  }, [city, collegeId, colleges, bounds, map])
+  }, [city, cities, collegeId, colleges, bounds, map])
   return null
 }
 
@@ -186,11 +176,10 @@ const MemoizedMarker = memo(({ property, isHovered, onHover, onClick, onNavigate
         >
           <div style={{ position: 'relative' }}>
             <img
-              src={getFullImageUrl((property.images?.find(i => i.cover) || property.images?.[0])?.imageUrl)}
+              {...smallImage((property.images?.find(i => i.cover) || property.images?.[0])?.imageUrl)}
               style={{ width: '100%', height: 120, objectFit: 'cover' }}
               loading="lazy"
               alt={property.title}
-              onError={showFallbackImage}
             />
             <div style={{ position: 'absolute', bottom: 8, left: 8, background: 'rgba(9,9,11,0.85)', backdropFilter: 'blur(4px)', color: 'white', padding: '2px 8px', borderRadius: 12, fontSize: 11, fontWeight: 600 }}>
               {getPropertyType(property)}
@@ -244,6 +233,7 @@ const MemoizedPropertyCardWrapper = memo(({ property, isHovered, onHover, cardRe
 
 // ─────────────────────────────────────────────────────────────────
 export default function SearchPage() {
+  const cities = useCities()
   const location = useLocation()
   const navigate = useNavigate()
 
@@ -375,7 +365,6 @@ export default function SearchPage() {
     })),
   ].filter(Boolean)
 
-  const mapCenter = CITY_COORDS[filters.city] || CITY_COORDS.default
 
   // ── Scroll a card into view when a map marker popup opens ──────
   const cardRefs = useRef({})
@@ -415,7 +404,7 @@ export default function SearchPage() {
                 name="city" value={filters.city} onChange={handleChange}
               >
                 <option value="">Any City</option>
-                {CITIES.map(c => <option key={c} value={c}>{c}</option>)}
+                {[...new Set([...cities.map(c => c.name), filters.city])].filter(Boolean).map(c => <option key={c} value={c}>{c}</option>)}
               </select>
 
               {/* Type */}
@@ -784,7 +773,7 @@ export default function SearchPage() {
           style={{ minWidth: 0 }}
         >
           <MapContainer
-            center={mapCenter}
+            center={DEFAULT_CENTER}
             zoom={filters.city ? 14 : 12}
             style={{ height: '100%', width: '100%' }}
             zoomControl={false}
@@ -792,7 +781,7 @@ export default function SearchPage() {
             <TileLayer {...MAP_TILES} />
 
             {/* Fly to city when filter changes */}
-            <MapSync city={filters.city} colleges={colleges} collegeId={filters.collegeId} bounds={filters.bounds}
+            <MapSync city={filters.city} cities={cities} colleges={colleges} collegeId={filters.collegeId} bounds={filters.bounds}
               onView={setMapBounds} onUserMove={handleMapMoved} />
 
             {/* Render Memoized Markers */}

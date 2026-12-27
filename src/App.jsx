@@ -4,7 +4,7 @@ import { AuthProvider, useAuth } from './modules/auth/context/AuthContext'
 import { ThemeProvider } from './modules/auth/context/ThemeContext'
 import { FavoritesProvider } from './modules/favorites/FavoritesContext'
 import { ToastContainer } from 'react-toastify'
-import { AnimatePresence } from 'framer-motion'
+import { AnimatePresence, LazyMotion } from 'framer-motion'
 
 import Navbar from './shared/components/Navbar'
 import ErrorBoundary from './shared/components/ErrorBoundary'
@@ -12,6 +12,9 @@ import AnimatedPage from './shared/components/AnimatedPage'
 import HomePage from './modules/property/pages/HomePage'
 
 // Each page is downloaded when it is first opened, which keeps the first load small.
+// The animation code loads after the page itself
+const loadAnimations = () => import('./shared/utils/animations').then((m) => m.default)
+
 const LoginPage = lazy(() => import('./modules/auth/pages/LoginPage'))
 const RegisterPage = lazy(() => import('./modules/auth/pages/RegisterPage'))
 const GetStartedPage = lazy(() => import('./modules/auth/pages/GetStartedPage'))
@@ -64,6 +67,7 @@ function AppRoutes() {
     <>
       <Navbar />
       <Suspense fallback={<Spinner />}>
+      <LazyMotion features={loadAnimations} strict>
       <AnimatePresence mode="wait">
         <Routes location={location} key={location.pathname}>
 
@@ -108,6 +112,7 @@ function AppRoutes() {
 
         </Routes>
       </AnimatePresence>
+      </LazyMotion>
       </Suspense>
       <ToastContainer
         position="bottom-right"

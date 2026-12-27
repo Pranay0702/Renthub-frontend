@@ -1,7 +1,7 @@
 import React from 'react'
 import { addressLine } from '@/shared/utils/format'
 import { Link, useNavigate } from 'react-router-dom'
-import { getFullImageUrl, showFallbackImage } from '@/api/axios'
+import { smallImage } from '@/api/axios'
 import { useAuth } from '@/modules/auth/context/AuthContext'
 import { useFavorites } from '@/modules/favorites/FavoritesContext'
 import { getListingStatusLabel, getListingStatusStyle } from '@/shared/utils/listingStatus'
@@ -26,10 +26,9 @@ export default function PropertyCard({ property }) {
     <Link to={`/properties/${property.id}`} className="property-card" style={{ textDecoration: 'none' }}>
       <div className="property-card-img-wrapper">
         <img
-          src={getFullImageUrl(primaryImage?.imageUrl)}
+          {...smallImage(primaryImage?.imageUrl)}
           alt={property.title}
           className="property-card-img"
-          onError={showFallbackImage}
           loading="lazy"
         />
         <span className="badge-type">{(property.propertyType || property.type)?.toLowerCase().replace(/\b\w/g, c => c.toUpperCase())}</span>

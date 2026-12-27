@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { notifySuccess, notifyError } from '@/shared/utils/toast'
-import { motion } from 'framer-motion'
+import { m as motion } from 'framer-motion'
 import { errorMessage } from '@/api/axios'
 import { resetPassword } from '@/services/authService'
 
@@ -29,7 +29,7 @@ export default function ResetPasswordPage() {
 
   const handleSubmit = async e => {
     e.preventDefault()
-    if (password.length < 6) { notifyError('Password must be at least 6 characters'); return }
+    if (password.length < 8) { notifyError('Password must be at least 8 characters'); return }
     setLoading(true)
     try {
       await resetPassword(token, password)
@@ -73,8 +73,8 @@ export default function ResetPasswordPage() {
                     value={password}
                     onChange={e => setPassword(e.target.value)}
                     required
-                    minLength={6}
-                    placeholder="Min. 6 characters"
+                    minLength={8}
+                    placeholder="Min. 8 characters"
                     autoComplete="new-password"
                     style={{ paddingRight: '2.75rem' }}
                   />

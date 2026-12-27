@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react'
 import { Link } from 'react-router-dom'
 import { notifySuccess, notifyError } from '@/shared/utils/toast'
-import { errorMessage, getFullImageUrl, showFallbackImage } from '@/api/axios'
+import { errorMessage, getFullImageUrl, showFallbackImage, smallImage } from '@/api/axios'
 import { cancelBooking, getLandlordBookings, getMyBookings, setBookingStatus } from '@/services/bookingService'
 import { BOOKING_STATUSES, bookingStatus, wasAccepted } from '@/shared/utils/bookingStatus'
 import { rupees } from '@/shared/utils/format'
@@ -379,7 +379,7 @@ export default function BookingsPage({ landlord }) {
                           <div className="d-flex align-items-center gap-3 mt-3">
                             <div className="rounded-circle text-white fw-bold d-flex align-items-center justify-content-center flex-shrink-0 border"
                               style={{ width: 32, height: 32, background: b.studentImage ? 'white' : 'linear-gradient(135deg,var(--primary),#6366f1)', fontSize: '0.75rem' }}>
-                              {b.studentImage ? <img src={getFullImageUrl(b.studentImage)} className="w-100 h-100 rounded-circle object-fit-cover" alt="Student" /> : initials}
+                              {b.studentImage ? <img {...smallImage(b.studentImage)} className="w-100 h-100 rounded-circle object-fit-cover" alt="Student" /> : initials}
                             </div>
                             <div className="fw-bold" style={{ color: 'var(--secondary)', fontSize: '0.9rem' }}>
                               <Link to={`/users/${b.studentId}/profile`} onClick={e => e.stopPropagation()}>{b.studentName}</Link>

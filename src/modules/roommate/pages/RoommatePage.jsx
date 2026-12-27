@@ -1,13 +1,13 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { errorMessage, getFullImageUrl } from '@/api/axios'
+import { errorMessage, smallImage } from '@/api/axios'
 import { deleteRoommateProfile, getRoommateMatches, getRoommateProfile, saveRoommateProfile } from '@/services/roommateService'
 import { notifySuccess, notifyError } from '@/shared/utils/toast'
-import { CITIES } from '@/shared/utils/constants'
+import { useCities } from '@/shared/hooks/useCities'
 import { initials, rupees, titleCase } from '@/shared/utils/format'
 
 const GENDERS = [['ANY', 'Any gender'], ['MALE', 'Male'], ['FEMALE', 'Female']]
-const EMPTY = { budgetMin: '', budgetMax: '', preferredCity: 'Kathmandu', genderPreference: 'ANY', lifestyleNotes: '' }
+const EMPTY = { budgetMin: '', budgetMax: '', preferredCity: '', genderPreference: 'ANY', lifestyleNotes: '' }
 
 const budgetText = ({ budgetMin, budgetMax }) => {
   if (budgetMin != null && budgetMax != null) return `${rupees(budgetMin)} to ${rupees(budgetMax)}`
@@ -18,6 +18,7 @@ const budgetText = ({ budgetMin, budgetMax }) => {
 
 export default function RoommatePage() {
   const navigate = useNavigate()
+  const cities = useCities().map(c => c.name)
   const [form, setForm] = useState(EMPTY)
   const [hasProfile, setHasProfile] = useState(false)
   const [cityFilter, setCityFilter] = useState('')
@@ -103,7 +104,8 @@ export default function RoommatePage() {
             <div className="col-md-6">
               <label className="form-label small fw-bold" htmlFor="rm-city">Preferred city</label>
               <select id="rm-city" className="form-select" value={form.preferredCity} onChange={set('preferredCity')}>
-                {[...new Set([...CITIES, form.preferredCity])].map(c => <option key={c} value={c}>{c}</option>)}
+                <option value="">Any city</option>
+                {[...new Set([...cities, form.preferredCity])].filter(Boolean).map(c => <option key={c} value={c}>{c}</option>)}
               </select>
             </div>
             <div className="col-md-6">
@@ -139,7 +141,7 @@ export default function RoommatePage() {
         <h5 className="fw-bold mb-0">Potential matches</h5>
         <select className="form-select form-select-sm" style={{ width: 180 }} aria-label="Filter matches by city" value={cityFilter} onChange={e => setCityFilter(e.target.value)}>
           <option value="">All cities</option>
-          {CITIES.map(c => <option key={c} value={c}>{c}</option>)}
+          {cities.map(c => <option key={c} value={c}>{c}</option>)}
         </select>
       </div>
 
@@ -154,7 +156,7 @@ export default function RoommatePage() {
               <div className="card border-0 shadow-sm p-4 h-100" style={{ borderRadius: 'var(--radius-xl)', background: 'var(--bg-surface)' }}>
                 <div className="d-flex align-items-center gap-3 mb-2">
                   <div className="rounded-circle bg-primary text-white d-flex align-items-center justify-content-center fw-bold overflow-hidden flex-shrink-0" style={{ width: 44, height: 44 }}>
-                    {m.profileImage ? <img src={getFullImageUrl(m.profileImage)} alt="" className="w-100 h-100 object-fit-cover" /> : initials(m.fullName)}
+                    {m.profileImage ? <img {...smallImage(m.profileImage)} alt="" className="w-100 h-100 object-fit-cover" /> : initials(m.fullName)}
                   </div>
                   <div className="flex-grow-1">
                     <Link to={`/users/${m.userId}/profile`} className="fw-bold">{m.fullName}</Link>

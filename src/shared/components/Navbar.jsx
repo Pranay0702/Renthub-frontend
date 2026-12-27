@@ -1,7 +1,8 @@
+import Logo from '@/shared/components/Logo'
 import React, { useRef, useState, useEffect } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '@/modules/auth/context/AuthContext'
-import { getFullImageUrl } from '@/api/axios'
+import { smallImage } from '@/api/axios'
 import { getNotifications, getUnreadNotificationCount, markNotificationRead } from '@/services/notificationService'
 import { getUnreadMessageCount } from '@/services/messageService'
 import { notificationRoute, notificationStyle } from '@/shared/utils/notifications'
@@ -97,8 +98,7 @@ export default function Navbar() {
             to={user?.role === 'LANDLORD' ? '/landlord/dashboard' : user?.role === 'ADMIN' ? '/admin/dashboard' : '/'}
             id="nav-brand"
           >
-            <i className="bi bi-houses-fill" style={{ background: 'linear-gradient(135deg, var(--primary), var(--accent))', WebkitBackgroundClip: 'text', backgroundClip: 'text', WebkitTextFillColor: 'transparent' }} />
-            RentHub
+            <Logo height={30} />
           </Link>
 
           {/* Desktop nav links — Home/Browse for guests & students only */}
@@ -224,7 +224,7 @@ export default function Navbar() {
                     <span className="d-inline-flex align-items-center justify-content-center rounded-circle overflow-hidden"
                       style={{ width: 28, height: 28, background: 'linear-gradient(135deg, var(--primary), var(--accent))', fontSize: '0.8rem', fontWeight: 700, color: 'white', flexShrink: 0 }}>
                       {user.profileImage
-                        ? <img src={getFullImageUrl(user.profileImage)} alt="avatar" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                        ? <img {...smallImage(user.profileImage)} alt="avatar" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                         : user.fullName?.charAt(0).toUpperCase()}
                     </span>
                     <span>{user.fullName?.split(' ')[0]}</span>
@@ -281,7 +281,7 @@ export default function Navbar() {
                     <span className="d-inline-flex align-items-center justify-content-center rounded-circle overflow-hidden"
                       style={{ width: 44, height: 44, background: 'linear-gradient(135deg, var(--primary), var(--accent))', fontFamily: 'Outfit', fontWeight: 700, color: 'white', flexShrink: 0 }}>
                       {user.profileImage
-                        ? <img src={getFullImageUrl(user.profileImage)} alt="avatar" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                        ? <img {...smallImage(user.profileImage)} alt="avatar" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                         : user.fullName?.charAt(0).toUpperCase()}
                     </span>
                     <div>

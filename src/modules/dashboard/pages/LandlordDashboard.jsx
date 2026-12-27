@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { notifySuccess, notifyError } from '@/shared/utils/toast'
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
-import { errorMessage, getFullImageUrl, showFallbackImage } from '@/api/axios'
+import { errorMessage, smallImage } from '@/api/axios'
 import { deleteProperty, getMyProperties } from '@/services/propertyService'
 import { getLandlordBookings, setBookingStatus } from '@/services/bookingService'
 import { getLandlordAnalytics } from '@/services/analyticsService'
@@ -185,10 +185,10 @@ export default function LandlordDashboard() {
                   >
                     <div style={{ position: 'relative', height: 200, overflow: 'hidden' }}>
                       <img
-                        src={getFullImageUrl(img)}
+                        {...smallImage(img)}
+                        loading="lazy"
                         alt={p.title}
                         style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                        onError={showFallbackImage}
                       />
                       <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to top, rgba(0,0,0,0.7) 0%, transparent 50%)' }} />
                       {/* 3-dot dropdown */}
@@ -278,7 +278,7 @@ export default function LandlordDashboard() {
                     <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
                       <div className="d-flex align-items-center gap-3">
                         <div style={{ width: 46, height: 46, borderRadius: '50%', background: 'linear-gradient(135deg, var(--primary), var(--accent))', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white', fontFamily: 'Outfit', fontWeight: 700, fontSize: '1rem', overflow: 'hidden', flexShrink: 0 }}>
-                          {r.studentImage ? <img src={getFullImageUrl(r.studentImage)} style={{ width: '100%', height: '100%', objectFit: 'cover' }} alt="Student" /> : (r.studentName || 'S').charAt(0)}
+                          {r.studentImage ? <img {...smallImage(r.studentImage)} style={{ width: '100%', height: '100%', objectFit: 'cover' }} alt="Student" /> : (r.studentName || 'S').charAt(0)}
                         </div>
                         <div>
                           <div style={{ fontFamily: 'Outfit', fontWeight: 700, color: 'var(--text-main)', fontSize: '0.95rem' }}>{r.studentName || 'Student'}</div>

@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { notifySuccess, notifyError } from '@/shared/utils/toast'
-import { motion } from 'framer-motion'
+import { m as motion } from 'framer-motion'
 import { errorMessage } from '@/api/axios'
 import { requestPasswordReset } from '@/services/authService'
 

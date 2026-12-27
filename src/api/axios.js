@@ -9,15 +9,31 @@ const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || '/api',
 })
 
+/** Photos come from the API's address when it is hosted on another domain. */
+const MEDIA_HOST = /^https?:/.test(import.meta.env.VITE_API_URL || '') ? new URL(import.meta.env.VITE_API_URL).origin : ''
+
 /** Turns a stored upload path into a URL the browser can load. */
 export const getFullImageUrl = (url, fallback = NO_IMAGE) => {
   if (!url) return fallback
   if (/^(https?:|data:|blob:)/.test(url)) return url
-  return url.startsWith('/') ? url : `/${url}`
+  return MEDIA_HOST + (url.startsWith('/') ? url : `/${url}`)
 }
 
-/** For <img onError>: show the placeholder once, without looping if it fails too. */
+/** Props for an <img> on a card or list: the small version of an uploaded photo, or the full one if it is missing. */
+export const smallImage = (url) => {
+  const full = getFullImageUrl(url)
+  const small = full.replace(/(\/uploads\/(?:properties|profiles)\/[\w-]+)\.\w+$/, '$1-small.jpg')
+  return { src: small, 'data-full': small === full ? undefined : full, onError: showFallbackImage }
+}
+
+/** For <img onError>: try the full photo, then show the placeholder once, without looping if it fails too. */
 export const showFallbackImage = (e) => {
+  const { full } = e.currentTarget.dataset
+  if (full) {
+    delete e.currentTarget.dataset.full
+    e.currentTarget.src = full
+    return
+  }
   if (e.currentTarget.dataset.fallback) return
   e.currentTarget.dataset.fallback = 'true'
   e.currentTarget.src = NO_IMAGE
