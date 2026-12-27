@@ -6,6 +6,7 @@ import { deleteRoommateProfile, getRoommateMatches, getRoommateProfile, saveRoom
 import { notifySuccess, notifyError } from '@/shared/utils/toast'
 import { useCities } from '@/shared/hooks/useCities'
 import { rupees, titleCase } from '@/shared/utils/format'
+import { useConfirm } from '@/shared/components/ConfirmProvider'
 
 const GENDERS = [['ANY', 'Any gender'], ['MALE', 'Male'], ['FEMALE', 'Female']]
 const EMPTY = { budgetMin: '', budgetMax: '', preferredCity: '', genderPreference: 'ANY', lifestyleNotes: '' }
@@ -18,6 +19,7 @@ const budgetText = ({ budgetMin, budgetMax }) => {
 }
 
 export default function RoommatePage() {
+  const confirm = useConfirm()
   const navigate = useNavigate()
   const cities = useCities().map(c => c.name)
   const [form, setForm] = useState(EMPTY)
@@ -75,7 +77,7 @@ export default function RoommatePage() {
   }
 
   const handleRemove = async () => {
-    if (!window.confirm('Remove your roommate profile? Other students will no longer see you here.')) return
+    if (!await confirm({ title: 'Remove your roommate profile?', message: 'Other students will no longer see you here.', confirmLabel: 'Remove', variant: 'danger' })) return
     try {
       await deleteRoommateProfile()
       setHasProfile(false)

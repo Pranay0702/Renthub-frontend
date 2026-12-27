@@ -1,12 +1,12 @@
 import React, { lazy, Suspense } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { AuthProvider, useAuth } from './modules/auth/context/AuthContext'
-import { ThemeProvider } from './modules/auth/context/ThemeContext'
 import { FavoritesProvider } from './modules/favorites/FavoritesContext'
 import { ToastContainer } from 'react-toastify'
 import { AnimatePresence, LazyMotion } from 'framer-motion'
 
 import Navbar from './shared/components/Navbar'
+import { ConfirmProvider } from './shared/components/ConfirmProvider'
 import ErrorBoundary from './shared/components/ErrorBoundary'
 import AnimatedPage from './shared/components/AnimatedPage'
 import HomePage from './modules/property/pages/HomePage'
@@ -62,6 +62,12 @@ const StudentOnlyRoute = ({ children }) => {
   return children
 }
 
+/** A page that fades in. Give a role, or 'ANY' for everyone who is signed in, to keep others out. */
+const page = (content, role) => {
+  const animated = <AnimatedPage>{content}</AnimatedPage>
+  return role ? <PrivateRoute role={role === 'ANY' ? undefined : role}>{animated}</PrivateRoute> : animated
+}
+
 function AppRoutes() {
   const location = useLocation()
 
@@ -73,44 +79,44 @@ function AppRoutes() {
       <AnimatePresence mode="wait">
         <Routes location={location} key={location.pathname}>
 
-          <Route path="/" element={<StudentOnlyRoute><AnimatedPage><HomePage /></AnimatedPage></StudentOnlyRoute>} />
-          <Route path="/search" element={<StudentOnlyRoute><AnimatedPage><SearchPage /></AnimatedPage></StudentOnlyRoute>} />
-          <Route path="/properties/:id" element={<PrivateRoute><AnimatedPage><PropertyDetailPage /></AnimatedPage></PrivateRoute>} />
+          <Route path="/" element={<StudentOnlyRoute>{page(<HomePage />)}</StudentOnlyRoute>} />
+          <Route path="/search" element={<StudentOnlyRoute>{page(<SearchPage />)}</StudentOnlyRoute>} />
+          <Route path="/properties/:id" element={page(<PropertyDetailPage />, 'ANY')} />
 
-          <Route path="/login" element={<AnimatedPage><LoginPage /></AnimatedPage>} />
-          <Route path="/register" element={<AnimatedPage><RegisterPage /></AnimatedPage>} />
-          <Route path="/get-started" element={<AnimatedPage><GetStartedPage /></AnimatedPage>} />
+          <Route path="/login" element={page(<LoginPage />)} />
+          <Route path="/register" element={page(<RegisterPage />)} />
+          <Route path="/get-started" element={page(<GetStartedPage />)} />
 
           {/* Student Routes */}
-          <Route path="/student/dashboard" element={<PrivateRoute role="STUDENT"><AnimatedPage><StudentDashboard /></AnimatedPage></PrivateRoute>} />
-          <Route path="/student/bookings" element={<PrivateRoute role="STUDENT"><AnimatedPage><BookingsPage /></AnimatedPage></PrivateRoute>} />
-          <Route path="/student/favorites" element={<PrivateRoute role="STUDENT"><AnimatedPage><FavoritesPage /></AnimatedPage></PrivateRoute>} />
-          <Route path="/student/payments" element={<PrivateRoute role="STUDENT"><AnimatedPage><PaymentsPage /></AnimatedPage></PrivateRoute>} />
-          <Route path="/student/roommates" element={<PrivateRoute role="STUDENT"><AnimatedPage><RoommatePage /></AnimatedPage></PrivateRoute>} />
-          <Route path="/payment/esewa/success" element={<PrivateRoute role="STUDENT"><AnimatedPage><EsewaReturnPage /></AnimatedPage></PrivateRoute>} />
-          <Route path="/payment/esewa/failure" element={<PrivateRoute role="STUDENT"><AnimatedPage><EsewaReturnPage failed /></AnimatedPage></PrivateRoute>} />
+          <Route path="/student/dashboard" element={page(<StudentDashboard />, 'STUDENT')} />
+          <Route path="/student/bookings" element={page(<BookingsPage />, 'STUDENT')} />
+          <Route path="/student/favorites" element={page(<FavoritesPage />, 'STUDENT')} />
+          <Route path="/student/payments" element={page(<PaymentsPage />, 'STUDENT')} />
+          <Route path="/student/roommates" element={page(<RoommatePage />, 'STUDENT')} />
+          <Route path="/payment/esewa/success" element={page(<EsewaReturnPage />, 'STUDENT')} />
+          <Route path="/payment/esewa/failure" element={page(<EsewaReturnPage failed />, 'STUDENT')} />
 
           {/* Landlord Routes */}
-          <Route path="/landlord/dashboard" element={<PrivateRoute role="LANDLORD"><AnimatedPage><LandlordDashboard /></AnimatedPage></PrivateRoute>} />
-          <Route path="/landlord/properties/new" element={<PrivateRoute role="LANDLORD"><AnimatedPage><AddPropertyPage /></AnimatedPage></PrivateRoute>} />
-          <Route path="/landlord/properties/:id/edit" element={<PrivateRoute role="LANDLORD"><AnimatedPage><AddPropertyPage /></AnimatedPage></PrivateRoute>} />
-          <Route path="/landlord/bookings" element={<PrivateRoute role="LANDLORD"><AnimatedPage><BookingsPage landlord /></AnimatedPage></PrivateRoute>} />
-          <Route path="/landlord/payments" element={<PrivateRoute role="LANDLORD"><AnimatedPage><PaymentsPage landlord /></AnimatedPage></PrivateRoute>} />
+          <Route path="/landlord/dashboard" element={page(<LandlordDashboard />, 'LANDLORD')} />
+          <Route path="/landlord/properties/new" element={page(<AddPropertyPage />, 'LANDLORD')} />
+          <Route path="/landlord/properties/:id/edit" element={page(<AddPropertyPage />, 'LANDLORD')} />
+          <Route path="/landlord/bookings" element={page(<BookingsPage landlord />, 'LANDLORD')} />
+          <Route path="/landlord/payments" element={page(<PaymentsPage landlord />, 'LANDLORD')} />
 
           {/* Admin Routes */}
-          <Route path="/admin/dashboard" element={<PrivateRoute role="ADMIN"><AnimatedPage><AdminDashboard /></AnimatedPage></PrivateRoute>} />
+          <Route path="/admin/dashboard" element={page(<AdminDashboard />, 'ADMIN')} />
 
           {/* Shared Authenticated Routes */}
-          <Route path="/messages" element={<PrivateRoute><AnimatedPage><MessagesPage /></AnimatedPage></PrivateRoute>} />
-          <Route path="/profile" element={<PrivateRoute><AnimatedPage><ProfilePage /></AnimatedPage></PrivateRoute>} />
-          <Route path="/notifications" element={<PrivateRoute><AnimatedPage><NotificationsPage /></AnimatedPage></PrivateRoute>} />
-          <Route path="/leases/booking/:bookingId" element={<PrivateRoute><AnimatedPage><LeaseAgreementPage /></AnimatedPage></PrivateRoute>} />
-          <Route path="/users/:userId/profile" element={<PrivateRoute><AnimatedPage><UserProfilePage /></AnimatedPage></PrivateRoute>} />
+          <Route path="/messages" element={page(<MessagesPage />, 'ANY')} />
+          <Route path="/profile" element={page(<ProfilePage />, 'ANY')} />
+          <Route path="/notifications" element={page(<NotificationsPage />, 'ANY')} />
+          <Route path="/leases/booking/:bookingId" element={page(<LeaseAgreementPage />, 'ANY')} />
+          <Route path="/users/:userId/profile" element={page(<UserProfilePage />, 'ANY')} />
 
           {/* Public Fallbacks */}
-          <Route path="/forgot-password" element={<AnimatedPage><ForgotPasswordPage /></AnimatedPage>} />
-          <Route path="/reset-password" element={<AnimatedPage><ResetPasswordPage /></AnimatedPage>} />
-          <Route path="*" element={<AnimatedPage><NotFoundPage /></AnimatedPage>} />
+          <Route path="/forgot-password" element={page(<ForgotPasswordPage />)} />
+          <Route path="/reset-password" element={page(<ResetPasswordPage />)} />
+          <Route path="*" element={page(<NotFoundPage />)} />
 
         </Routes>
       </AnimatePresence>
@@ -139,16 +145,16 @@ function AppRoutes() {
 
 export default function App() {
   return (
-    <ThemeProvider>
-      <AuthProvider>
-        <FavoritesProvider>
+    <AuthProvider>
+      <FavoritesProvider>
+        <ConfirmProvider>
           <BrowserRouter>
             <ErrorBoundary>
               <AppRoutes />
             </ErrorBoundary>
           </BrowserRouter>
-        </FavoritesProvider>
-      </AuthProvider>
-    </ThemeProvider>
+        </ConfirmProvider>
+      </FavoritesProvider>
+    </AuthProvider>
   )
 }

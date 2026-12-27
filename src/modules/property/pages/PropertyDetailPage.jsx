@@ -20,6 +20,7 @@ import { getListingStatusLabel, getListingStatusStyle } from '@/shared/utils/lis
 import { daysFromToday } from '@/shared/utils/dates'
 import { addressLine, rupees, titleCase } from '@/shared/utils/format'
 import { GENDER_PREFERENCES } from '@/shared/utils/constants'
+import { useConfirm } from '@/shared/components/ConfirmProvider'
 import './detail.css'
 
 // Matched on whole words, so "Attached bathroom" is not taken for "AC"
@@ -63,6 +64,7 @@ function Description({ text }) {
 }
 
 export default function PropertyDetailPage() {
+   const confirm = useConfirm()
    const { id } = useParams()
    const { user, isLandlord, isAdmin } = useAuth()
    const navigate = useNavigate()
@@ -130,7 +132,7 @@ export default function PropertyDetailPage() {
    const handleSave = () => (user ? toggle(property.id) : goToLogin())
 
    const handleDelete = async () => {
-      if (!window.confirm('Delete this listing? This cannot be undone.')) return
+      if (!await confirm({ title: 'Delete this listing?', message: 'This cannot be undone.', confirmLabel: 'Delete', variant: 'danger' })) return
       try {
          await propertyService.deleteProperty(property.id)
          notifySuccess('Listing deleted')
@@ -191,13 +193,12 @@ export default function PropertyDetailPage() {
       </div>
    )
 
-   const photos = (property.images || []).filter(i => !i.is360)
+   const photos = property.images || []
    const tours = (property.tours360 || []).map(t => ({ imageUrl: t.tourUrl, id: t.id }))
-      .concat(property.images?.filter(i => i.is360) || [])
    const full = property.status === 'FULLY_BOOKED' || (rooms.length > 0 && (property.availableRoomCount || 0) < 1)
    const facts = [
       [property.bedrooms, property.bedrooms === 1 ? 'bedroom' : 'bedrooms'],
-      [property.bathrooms ?? property.bathroomCount, (property.bathrooms ?? property.bathroomCount) === 1 ? 'bathroom' : 'bathrooms'],
+      [property.bathrooms, property.bathrooms === 1 ? 'bathroom' : 'bathrooms'],
       [property.areaSqFt && Number(property.areaSqFt).toLocaleString(), 'square feet'],
       [property.totalRoomCount > 0 && `${property.availableRoomCount || 0} of ${property.totalRoomCount}`, 'rooms free'],
    ].filter(([value]) => value != null && value !== false && value !== 0)

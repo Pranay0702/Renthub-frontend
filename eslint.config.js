@@ -25,7 +25,7 @@ export default defineConfig([
     rules: {
       // `motion` is only used as <motion.div>, which this rule cannot see without a React plugin.
       'no-unused-vars': ['error', { varsIgnorePattern: '^([A-Z_]|motion$)' }],
-      'react-refresh/only-export-components': ['error', { allowConstantExport: true, allowExportNames: ['useAuth', 'useTheme', 'useFavorites'] }],
+      'react-refresh/only-export-components': ['error', { allowConstantExport: true, allowExportNames: ['useAuth', 'useConfirm', 'useFavorites'] }],
     },
   },
   {

@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { errorMessage } from '@/api/axios'
 import { reportProperty } from '@/services/propertyService'
 import { notifySuccess, notifyError } from '@/shared/utils/toast'
+import Dialog from './Dialog'
 
 export default function ReportModal({ propertyId, propertyTitle, onClose }) {
   const [reason, setReason] = useState('')
@@ -23,25 +24,19 @@ export default function ReportModal({ propertyId, propertyTitle, onClose }) {
   }
 
   return (
-    <div className="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center p-3"
-      style={{ zIndex: 10000, background: 'rgba(15,23,42,0.55)', backdropFilter: 'blur(4px)' }}
-      onClick={onClose}>
-      <div className="card border-0 p-4 p-md-5" style={{ maxWidth: 480, width: '100%', borderRadius: 'var(--radius-xl)' }}
-        onClick={e => e.stopPropagation()}>
-        <h4 className="fw-bold mb-2" style={{ fontFamily: 'Outfit' }}>Report Listing</h4>
-        <p className="text-muted small mb-3">{propertyTitle}</p>
-        <form onSubmit={handleSubmit}>
-          <label className="form-label fw-bold small">Reason</label>
-          <textarea className="form-control mb-3" rows={4} value={reason} onChange={e => setReason(e.target.value)}
-            placeholder="Describe the issue (scam, fake listing, harassment, etc.)" required />
-          <div className="d-flex gap-2 justify-content-end">
-            <button type="button" className="btn btn-light px-4" onClick={onClose}>Cancel</button>
-            <button type="submit" className="btn btn-danger px-4 fw-bold" disabled={submitting}>
-              {submitting ? 'Submitting...' : 'Submit Report'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+    <Dialog title="Report Listing" onClose={onClose} busy={submitting}>
+      <p className="muted mb-3">{propertyTitle}</p>
+      <form onSubmit={handleSubmit}>
+        <label className="form-label fw-bold small">Reason</label>
+        <textarea className="form-control mb-3" rows={4} value={reason} onChange={e => setReason(e.target.value)}
+          placeholder="Describe the issue (scam, fake listing, harassment, etc.)" required />
+        <div className="d-flex gap-2 justify-content-end">
+          <button type="button" className="btn-rh btn-rh-ghost" onClick={onClose}>Cancel</button>
+          <button type="submit" className="btn-rh btn-rh-danger" disabled={submitting}>
+            {submitting ? 'Submitting...' : 'Submit Report'}
+          </button>
+        </div>
+      </form>
+    </Dialog>
   )
 }

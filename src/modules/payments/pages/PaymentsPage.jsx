@@ -5,6 +5,7 @@ import { confirmCash, getLandlordPayments, getMyPayments, recheckEsewa } from '@
 import { notifySuccess, notifyError, notifyInfo } from '@/shared/utils/toast'
 import { rupees } from '@/shared/utils/format'
 import { formatDay } from '@/shared/utils/dates'
+import { useConfirm } from '@/shared/components/ConfirmProvider'
 
 const STATUS = {
   SUCCESS:  { label: 'Paid',     color: 'success' },
@@ -15,6 +16,7 @@ const STATUS = {
 const METHOD = { ESEWA: 'eSewa', CASH: 'Cash' }
 
 export default function PaymentsPage({ landlord = false }) {
+  const confirm = useConfirm()
   const [payments, setPayments] = useState([])
   const [loading, setLoading] = useState(true)
   const [busyId, setBusyId] = useState(null)
@@ -38,8 +40,8 @@ export default function PaymentsPage({ landlord = false }) {
     }
   }
 
-  const handleConfirmCash = (p) => {
-    if (!window.confirm(`Confirm that you received ${rupees(p.amount)} in cash from ${p.payerName}?`)) return
+  const handleConfirmCash = async (p) => {
+    if (!await confirm({ title: 'Cash received?', message: `Confirm that ${p.payerName} gave you ${rupees(p.amount)} in cash.`, confirmLabel: 'Yes, received' })) return
     run(p.id, confirmCash, () => notifySuccess('Cash payment confirmed'))
   }
 

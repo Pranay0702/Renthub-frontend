@@ -7,8 +7,10 @@ import { notifySuccess, notifyError } from '@/shared/utils/toast'
 import { useAuth } from '@/modules/auth/context/AuthContext'
 import { errorMessage } from '@/api/axios'
 import { generateLease, getLease, getLeasePdf, signLease } from '@/services/leaseService'
+import { useConfirm } from '@/shared/components/ConfirmProvider'
 
 export default function LeaseAgreementPage() {
+  const confirm = useConfirm()
   const { bookingId } = useParams()
   const { user }      = useAuth()
   const navigate      = useNavigate()
@@ -39,7 +41,7 @@ export default function LeaseAgreementPage() {
   }
 
   const handleSign = async () => {
-    if (!window.confirm('By clicking Sign, you are digitally signing this lease agreement. Continue?')) return
+    if (!await confirm({ title: 'Sign this lease?', message: 'By signing, you agree to every term in this lease.', confirmLabel: 'Sign lease' })) return
     setSigning(true)
     try {
       setLease(await signLease(bookingId))
