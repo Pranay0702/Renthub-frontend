@@ -5,7 +5,7 @@ import 'bootstrap/dist/js/bootstrap.bundle.min.js'
 import 'bootstrap-icons/font/bootstrap-icons.css'
 import 'react-toastify/dist/ReactToastify.css'
 import './index.css'
-import './styles/theme-overrides.css'
+import './styles/design.css'
 import App from './App'
 import ErrorBoundary from './shared/components/ErrorBoundary'
 

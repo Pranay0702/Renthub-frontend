@@ -1,3 +1,4 @@
+import Logo from '@/shared/components/Logo'
 import React from 'react'
 import { Link } from 'react-router-dom'
 
@@ -31,52 +32,24 @@ export default function Footer() {
   return (
     <footer className="rh-footer">
       <div className="container">
-        <div className="row g-5 mb-5">
+        <div className="row gx-4 gy-5 mb-5">
           {/* Brand col */}
           <div className="col-lg-4">
             <Link to="/" className="rh-footer-brand d-inline-flex align-items-center gap-2 mb-3" id="footer-brand">
-              <i className="bi bi-houses-fill" />RentHub
+              <span style={{ color: 'var(--primary)' }}><Logo height={34} /></span>
             </Link>
             <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', lineHeight: 1.7, maxWidth: 300, marginBottom: '1.5rem' }}>
-              Nepal's premier student housing platform. Verified listings, instant booking, and secure payments, all in one place.
+              Student housing in Nepal. Search on the map, take a 360° tour, book online and pay your rent in one place.
             </p>
-            <div className="d-flex gap-3">
-              {[
-                { icon: 'bi-facebook', href: '#', id: 'footer-facebook' },
-                { icon: 'bi-instagram', href: '#', id: 'footer-instagram' },
-                { icon: 'bi-twitter-x', href: '#', id: 'footer-twitter' },
-                { icon: 'bi-linkedin', href: '#', id: 'footer-linkedin' },
-              ].map(s => (
-                <a
-                  key={s.icon}
-                  href={s.href}
-                  id={s.id}
-                  style={{
-                    width: 38, height: 38,
-                    borderRadius: '50%',
-                    background: 'var(--bg-elevated)',
-                    border: '1px solid var(--border-light)',
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    color: 'var(--text-muted)',
-                    transition: 'var(--t-fast)',
-                    fontSize: '0.95rem',
-                  }}
-                  onMouseOver={e => { e.currentTarget.style.color = 'var(--primary)'; e.currentTarget.style.borderColor = 'rgba(99,102,241,0.4)' }}
-                  onMouseOut={e => { e.currentTarget.style.color = 'var(--text-muted)'; e.currentTarget.style.borderColor = 'var(--border-light)' }}
-                >
-                  <i className={`bi ${s.icon}`} />
-                </a>
-              ))}
-            </div>
           </div>
 
           {/* Link columns */}
           {Object.entries(FOOTER_LINKS).map(([heading, links]) => (
             <div className="col-6 col-md-4 col-lg-2" key={heading}>
-              <h6 style={{ fontFamily: 'Outfit', fontWeight: 700, fontSize: '0.82rem', color: 'var(--text-main)', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '1rem' }}>
+              <h6 style={{ fontFamily: 'Outfit', fontWeight: 700, fontSize: '0.82rem', color: 'var(--text-main)', marginBottom: '1rem' }}>
                 {heading}
               </h6>
-              <ul style={{ listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+              <ul style={{ listStyle: 'none', padding: 0, display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
                 {links.map(l => (
                   <li key={l.label}>
                     <Link
@@ -102,7 +75,7 @@ export default function Footer() {
           </p>
           <div className="d-flex align-items-center gap-2" style={{ color: 'var(--text-muted)', fontSize: '0.82rem' }}>
             <span>Built with</span>
-            <i className="bi bi-heart-fill" style={{ color: 'var(--danger)', fontSize: '0.75rem' }} />
+            <i className="bi bi-heart-fill" style={{ color: 'var(--danger)', fontSize: '0.84rem' }} />
             <span>in Nepal</span>
             <span style={{ margin: '0 0.5rem', color: 'var(--border-medium)' }}>·</span>
             <span>React + Spring Boot + PostgreSQL</span>

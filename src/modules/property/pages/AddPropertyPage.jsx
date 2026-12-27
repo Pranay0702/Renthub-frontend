@@ -1,3 +1,4 @@
+import { useCities } from '@/shared/hooks/useCities'
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { notifySuccess, notifyError } from '@/shared/utils/toast'
@@ -5,7 +6,7 @@ import { errorMessage, getFullImageUrl, showFallbackImage } from '@/api/axios'
 import * as propertyService from '@/services/propertyService'
 import PropertyRoomsManager from '@/shared/components/PropertyRoomsManager'
 import RentHubMap from '@/shared/components/RentHubMap'
-import { CITIES, FURNISHING, GENDER_PREFERENCES, PROPERTY_TYPES } from '@/shared/utils/constants'
+import { FURNISHING, GENDER_PREFERENCES, PROPERTY_TYPES } from '@/shared/utils/constants'
 import { titleCase } from '@/shared/utils/format'
 
 const MAX_IMAGES = 20
@@ -13,15 +14,15 @@ const MAX_UPLOAD_MB = 30
 const GEOCODER = 'https://nominatim.openstreetmap.org'
 const EMPTY_FORM = {
   title: '', description: '', type: 'ROOM',
-  pricePerMonth: '', securityDeposit: '', address: '', city: 'Kathmandu', district: '',
+  pricePerMonth: '', securityDeposit: '', address: '', city: '', district: '',
   bedrooms: '', bathrooms: '', areaSqFt: '',
   furnishingStatus: 'UNFURNISHED', genderPreference: 'ANY', rules: '',
 }
 
 /** The map service says "Kathmandu Metropolitan City"; listings and search use "Kathmandu". */
-const cityName = (addr, fallback) => {
+const cityName = (addr, cities, fallback) => {
   const found = addr.city || addr.town || addr.village
-  return CITIES.find(c => found?.toLowerCase().includes(c.toLowerCase())) || found || fallback
+  return cities.find(c => found?.toLowerCase().includes(c.toLowerCase())) || found || fallback
 }
 
 const validate = (form, imageCount) => {
@@ -55,7 +56,7 @@ function FieldError({ message }) {
 
 function Thumb({ src, label, onRemove, onCover, isCover }) {
   return (
-    <div className="position-relative shadow-sm" style={{ width: 120, height: 100, borderRadius: 'var(--radius-md)', overflow: 'hidden' }}>
+    <div className="position-relative" style={{ width: 120, height: 100, borderRadius: 'var(--radius-md)', overflow: 'hidden' }}>
       <img src={src} alt={label} className="w-100 h-100 object-fit-cover" onError={showFallbackImage} />
       <button type="button" onClick={onRemove} aria-label={`Remove ${label}`} title="Remove"
         className="btn btn-danger btn-sm position-absolute top-0 end-0 m-1 rounded-circle p-0" style={{ width: 24, height: 24, lineHeight: 1 }}>
@@ -63,7 +64,7 @@ function Thumb({ src, label, onRemove, onCover, isCover }) {
       </button>
       {isCover && <span className="badge bg-primary position-absolute bottom-0 start-0 m-1">Cover</span>}
       {onCover && !isCover && (
-        <button type="button" onClick={onCover} className="btn btn-light btn-sm position-absolute bottom-0 start-0 m-1 py-0 px-2" style={{ fontSize: '0.7rem' }}>
+        <button type="button" onClick={onCover} className="btn btn-light btn-sm position-absolute bottom-0 start-0 m-1 py-0 px-2" style={{ fontSize: '0.84rem' }}>
           Make cover
         </button>
       )}
@@ -72,6 +73,7 @@ function Thumb({ src, label, onRemove, onCover, isCover }) {
 }
 
 export default function AddPropertyPage() {
+  const cities = useCities().map(c => c.name)
   const { id } = useParams()
   const isEdit = Boolean(id)
   const navigate = useNavigate()
@@ -205,7 +207,7 @@ export default function AddPropertyPage() {
   const fillAddress = (name, addr) => setForm(prev => ({
     ...prev,
     address: name || addr.road || addr.suburb || prev.address,
-    city: cityName(addr, prev.city),
+    city: cityName(addr, cities, prev.city),
     district: addr.suburb || addr.neighbourhood || addr.county || addr.state_district || prev.district,
   }))
 
@@ -296,58 +298,54 @@ export default function AddPropertyPage() {
   }
 
   return (
-    <div className="container py-5 animate-fade-in" style={{ maxWidth: 900 }}>
-      <button className="btn-back mb-4" onClick={() => navigate('/landlord/dashboard')}>
+    <div className="container page" style={{ maxWidth: 900 }}>
+      <button className="btn-back" onClick={() => navigate('/landlord/dashboard')}>
         <i className="bi bi-arrow-left" /> Back to Dashboard
       </button>
 
-      <div className="panel p-5 border-0 shadow-sm" style={{ background: 'var(--bg-surface)' }}>
-        <div className="text-center mb-5">
-          <h2 className="fw-bolder mb-2" style={{ fontFamily: 'Outfit', color: 'var(--secondary)' }}>
-            {isEdit ? 'Edit listing' : 'List your property'}
-          </h2>
-          <p className="text-muted fs-5">
-            {isEdit
-              ? 'Update details, photos and rooms in one place.'
-              : 'Fill out the details below to publish your listing to students.'}
-          </p>
+      <header className="page-head">
+        <div>
+          <h1>{isEdit ? 'Edit listing' : 'List your property'}</h1>
+          <p>{isEdit ? 'Update details, photos and rooms in one place.' : 'Good photos and an exact location bring the most requests.'}</p>
         </div>
+      </header>
 
+      <div>
         <form onSubmit={handleSubmit} noValidate>
           {/* Basic info */}
-          <div className="section-divider mb-4 fs-5"><i className="bi bi-info-circle me-2 text-primary" />Basic Information</div>
+          <h2 className="form-part">The basics</h2>
           <div className="row g-4 mb-5">
             <div className="col-12">
-              <label className="form-label">Property Title *</label>
-              <input type="text" className={`form-control py-3 ${invalid('title')}`} name="title" value={form.title} onChange={handleChange} required placeholder="e.g. Spacious Sunny Flat near KU" />
+              <label className="form-label" htmlFor="listing-title">Property Title *</label>
+              <input id="listing-title" type="text" className={`form-control ${invalid('title')}`} name="title" value={form.title} onChange={handleChange} required placeholder="e.g. Spacious Sunny Flat near KU" />
               <FieldError message={errors.title} />
             </div>
             <div className="col-md-6">
-              <label className="form-label">Property Type *</label>
-              <select className="form-select py-3" name="type" value={form.type} onChange={handleChange} required>
+              <label className="form-label" htmlFor="listing-type">Property Type *</label>
+              <select id="listing-type" className="form-select" name="type" value={form.type} onChange={handleChange} required>
                 {PROPERTY_TYPES.map(t => <option key={t} value={t}>{titleCase(t)}</option>)}
               </select>
             </div>
             <div className="col-md-6">
-              <label className="form-label">Monthly Rent (Rs.) *</label>
+              <label className="form-label" htmlFor="listing-pricePerMonth">Monthly Rent (Rs.) *</label>
               <div className="position-relative">
                 <span className="position-absolute fw-bold" style={{ left: 16, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }}>Rs.</span>
-                <input type="number" className={`form-control py-3 ps-5 ${invalid('pricePerMonth')}`} name="pricePerMonth" value={form.pricePerMonth} onChange={handleChange} required min="0" placeholder="15000" />
+                <input id="listing-pricePerMonth" type="number" className={`form-control ps-5 ${invalid('pricePerMonth')}`} name="pricePerMonth" value={form.pricePerMonth} onChange={handleChange} required min="0" placeholder="15000" />
               </div>
               <FieldError message={errors.pricePerMonth} />
             </div>
             <div className="col-12">
-              <label className="form-label">Description</label>
-              <textarea className="form-control" name="description" value={form.description} onChange={handleChange} rows={5} placeholder="Describe the atmosphere, nearby conveniences, house rules, etc..." />
+              <label className="form-label" htmlFor="listing-description">Description</label>
+              <textarea id="listing-description" className="form-control" name="description" value={form.description} onChange={handleChange} rows={5} placeholder="Describe the atmosphere, nearby conveniences, house rules, etc..." />
             </div>
           </div>
 
           {/* Media Uploads */}
-          <div className="section-divider mb-4 fs-5"><i className="bi bi-images me-2 text-primary" />Media</div>
+          <h2 className="form-part">Photos and tour</h2>
           <div className="row g-4 mb-5">
             <div className="col-12">
               <label className="form-label" htmlFor="listing-photos">Photos * <span className="text-muted fw-normal">(up to {MAX_IMAGES})</span></label>
-              <input id="listing-photos" type="file" className={`form-control py-2 ${invalid('images')}`} accept="image/jpeg,image/png,image/webp" multiple
+              <input id="listing-photos" type="file" className={`form-control ${invalid('images')}`} accept="image/jpeg,image/png,image/webp" multiple
                 onChange={pickFiles('image', files => setImages(prev => [...prev, ...files]))} />
               <FieldError message={errors.images} />
               {(media.images.length > 0 || images.length > 0) && (
@@ -365,7 +363,7 @@ export default function AddPropertyPage() {
 
             <div className="col-12">
               <label className="form-label" htmlFor="listing-tours">360° virtual tour <span className="text-muted fw-normal">(optional panorama photos, one per room)</span></label>
-              <input id="listing-tours" type="file" className="form-control py-2" accept="image/jpeg,image/png,image/webp" multiple
+              <input id="listing-tours" type="file" className="form-control" accept="image/jpeg,image/png,image/webp" multiple
                 onChange={pickFiles('image', files => setTours(prev => [...prev, ...files]))} />
               {(media.tours.length > 0 || tours.length > 0) && (
                 <div className="d-flex gap-2 mt-3 flex-wrap">
@@ -381,29 +379,29 @@ export default function AddPropertyPage() {
 
             <div className="col-12">
               <label className="form-label" htmlFor="listing-video">Video <span className="text-muted fw-normal">(optional, up to {MAX_UPLOAD_MB} MB)</span></label>
-              <input id="listing-video" type="file" className="form-control py-2" accept="video/mp4,video/webm" onChange={pickFiles('video', files => setVideo(files[0]))} />
+              <input id="listing-video" type="file" className="form-control" accept="video/mp4,video/webm" onChange={pickFiles('video', files => setVideo(files[0]))} />
               {video && (
                 <div className="small mt-2">{video.name} <button type="button" className="btn btn-link btn-sm text-danger" onClick={() => setVideo(null)}>Remove</button></div>
               )}
               {media.videos.map(v => (
                 <div key={v.id} className="d-flex align-items-end gap-2 mt-3">
                   <video src={getFullImageUrl(v.videoUrl)} controls preload="metadata" style={{ width: 240, borderRadius: 'var(--radius-md)' }} />
-                  <button type="button" className="btn btn-outline-danger btn-sm rounded-pill" onClick={() => removeSaved('videos', v.id, propertyService.deleteVideo)}>Delete video</button>
+                  <button type="button" className="btn btn-outline-danger btn-sm" onClick={() => removeSaved('videos', v.id, propertyService.deleteVideo)}>Delete video</button>
                 </div>
               ))}
             </div>
           </div>
 
           {/* Location & Map */}
-          <div className="section-divider mb-4 fs-5"><i className="bi bi-geo-alt me-2 text-primary" />Location & Map</div>
+          <h2 className="form-part">Location</h2>
           <div className="row g-4 mb-5">
             <div className="col-12 position-relative" ref={suggestionRef}>
               <label className="form-label d-flex justify-content-between">
-                <span>Street Address * <span className="text-muted fw-normal">(Type to search)</span></span>
+                <span>Street Address * <span className="text-muted fw-normal">start typing to search</span></span>
               </label>
               <input
                 type="text"
-                className={`form-control py-3 ${invalid('address')}`}
+                className={`form-control ${invalid('address')}`}
                 name="address"
                 value={form.address}
                 onChange={handleAddressType}
@@ -416,7 +414,7 @@ export default function AddPropertyPage() {
 
               {/* Autocomplete Dropdown */}
               {showSuggestions && suggestions.length > 0 && (
-                <div className="position-absolute w-100 mt-1 shadow-lg bg-surface border border-light" style={{ zIndex: 1050, borderRadius: 'var(--radius-md)', overflow: 'hidden', background: 'var(--bg-surface)' }}>
+                <div className="position-absolute w-100 mt-1 bg-surface border border-light" style={{ zIndex: 1050, borderRadius: 'var(--radius-md)', overflow: 'hidden', background: 'var(--bg-surface)' }}>
                   {suggestions.map((s, i) => (
                     <div
                       key={i}
@@ -435,24 +433,22 @@ export default function AddPropertyPage() {
             </div>
 
             <div className="col-md-6">
-              <label className="form-label">City *</label>
-              <input type="text" list="nepal-cities" className={`form-control py-3 ${invalid('city')}`} name="city" value={form.city} onChange={handleChange} required placeholder="e.g. Kathmandu" />
-              <datalist id="nepal-cities">{CITIES.map(c => <option key={c} value={c} />)}</datalist>
+              <label className="form-label" htmlFor="listing-city">City *</label>
+              <input id="listing-city" type="text" list="nepal-cities" className={`form-control ${invalid('city')}`} name="city" value={form.city} onChange={handleChange} required placeholder="e.g. Kathmandu" />
+              <datalist id="nepal-cities">{cities.map(c => <option key={c} value={c} />)}</datalist>
               <FieldError message={errors.city} />
             </div>
 
             <div className="col-md-6">
-              <label className="form-label">Area or district *</label>
-              <input type="text" className={`form-control py-3 ${invalid('district')}`} name="district" value={form.district} onChange={handleChange} required placeholder="e.g. Kathmandu" />
+              <label className="form-label" htmlFor="listing-district">Area or district *</label>
+              <input id="listing-district" type="text" className={`form-control ${invalid('district')}`} name="district" value={form.district} onChange={handleChange} required placeholder="e.g. Kathmandu" />
               <FieldError message={errors.district} />
             </div>
 
             <div className="col-12 mt-4">
               <label className="form-label mb-2 d-flex justify-content-between align-items-center">
-                <span>Pinpoint on Map <span className="text-muted fw-normal">(Click map to set exact location)</span></span>
-                <span className="badge bg-light text-dark border">
-                  Lat: {location.lat.toFixed(4)}, Lng: {location.lng.toFixed(4)}
-                </span>
+                <span>Exact spot, <span className="text-muted fw-normal">click the map to move the pin</span></span>
+                
               </label>
               <RentHubMap
                 center={[location.lat, location.lng]}
@@ -466,38 +462,38 @@ export default function AddPropertyPage() {
           </div>
 
           {/* Details */}
-          <div className="section-divider mb-4 fs-5"><i className="bi bi-house-gear me-2 text-primary" />Property Specs</div>
+          <h2 className="form-part">Details</h2>
           <div className="row g-4 mb-5">
             <div className="col-md-4">
-              <label className="form-label">Bedrooms *</label>
-              <input type="number" className={`form-control py-3 ${invalid('bedrooms')}`} name="bedrooms" value={form.bedrooms} onChange={handleChange} min="1" required placeholder="e.g. 2" />
+              <label className="form-label" htmlFor="listing-bedrooms">Bedrooms *</label>
+              <input id="listing-bedrooms" type="number" className={`form-control ${invalid('bedrooms')}`} name="bedrooms" value={form.bedrooms} onChange={handleChange} min="1" required placeholder="e.g. 2" />
               <FieldError message={errors.bedrooms} />
             </div>
             <div className="col-md-4">
-              <label className="form-label">Bathrooms</label>
-              <input type="number" className={`form-control py-3 ${invalid('bathrooms')}`} name="bathrooms" value={form.bathrooms} onChange={handleChange} min="1" placeholder="e.g. 1" />
+              <label className="form-label" htmlFor="listing-bathrooms">Bathrooms</label>
+              <input id="listing-bathrooms" type="number" className={`form-control ${invalid('bathrooms')}`} name="bathrooms" value={form.bathrooms} onChange={handleChange} min="1" placeholder="e.g. 1" />
               <FieldError message={errors.bathrooms} />
             </div>
             <div className="col-md-4">
-              <label className="form-label">Area (sq. ft.)</label>
-              <input type="number" className={`form-control py-3 ${invalid('areaSqFt')}`} name="areaSqFt" value={form.areaSqFt} onChange={handleChange} min="1" placeholder="e.g. 600" />
+              <label className="form-label" htmlFor="listing-areaSqFt">Area (sq. ft.)</label>
+              <input id="listing-areaSqFt" type="number" className={`form-control ${invalid('areaSqFt')}`} name="areaSqFt" value={form.areaSqFt} onChange={handleChange} min="1" placeholder="e.g. 600" />
               <FieldError message={errors.areaSqFt} />
             </div>
             <div className="col-md-4">
               <label className="form-label" htmlFor="listing-furnishing">Furnishing</label>
-              <select id="listing-furnishing" className="form-select py-3" name="furnishingStatus" value={form.furnishingStatus} onChange={handleChange}>
+              <select id="listing-furnishing" className="form-select" name="furnishingStatus" value={form.furnishingStatus} onChange={handleChange}>
                 {FURNISHING.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select>
             </div>
             <div className="col-md-4">
               <label className="form-label" htmlFor="listing-gender">Who can rent</label>
-              <select id="listing-gender" className="form-select py-3" name="genderPreference" value={form.genderPreference} onChange={handleChange}>
+              <select id="listing-gender" className="form-select" name="genderPreference" value={form.genderPreference} onChange={handleChange}>
                 {GENDER_PREFERENCES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select>
             </div>
             <div className="col-md-4">
               <label className="form-label" htmlFor="listing-deposit">Security deposit (Rs.)</label>
-              <input id="listing-deposit" type="number" min="0" className={`form-control py-3 ${invalid('securityDeposit')}`} name="securityDeposit" value={form.securityDeposit} onChange={handleChange} placeholder="Optional" />
+              <input id="listing-deposit" type="number" min="0" className={`form-control ${invalid('securityDeposit')}`} name="securityDeposit" value={form.securityDeposit} onChange={handleChange} placeholder="Optional" />
               <FieldError message={errors.securityDeposit} />
             </div>
             <div className="col-12">
@@ -509,7 +505,7 @@ export default function AddPropertyPage() {
               <div className="d-flex flex-wrap gap-2">
                 {amenityList.map(a => (
                   <button key={a.id} type="button"
-                    className={`btn btn-sm rounded-pill ${amenityIds.includes(a.id) ? 'btn-primary' : 'btn-outline-secondary'}`}
+                    className="chip" aria-pressed={amenityIds.includes(a.id)}
                     onClick={() => setAmenityIds(ids => ids.includes(a.id) ? ids.filter(x => x !== a.id) : [...ids, a.id])}>
                     {a.name}
                   </button>
@@ -520,7 +516,7 @@ export default function AddPropertyPage() {
 
           {isEdit && (
             <>
-              <div className="section-divider mb-4 fs-5"><i className="bi bi-door-open me-2 text-primary" />Rooms for rent ({roomCount})</div>
+              <h2 className="form-part">Rooms for rent ({roomCount})</h2>
               <div className="mb-5 p-4 rounded-4 border" style={{ background: 'var(--bg-elevated)' }}>
                 <PropertyRoomsManager propertyId={id} onRoomsChange={handleRoomsChange} />
               </div>
@@ -528,13 +524,13 @@ export default function AddPropertyPage() {
           )}
 
           <div className="d-flex justify-content-end gap-3 pt-4 border-top">
-            <button type="button" className="btn-rh btn-rh-ghost px-4 py-3" onClick={() => navigate('/landlord/dashboard')}>
+            <button type="button" className="btn-rh btn-rh-ghost px-4" onClick={() => navigate('/landlord/dashboard')}>
               Cancel
             </button>
-            <button type="submit" className="btn-rh btn-rh-primary px-5 py-3 shadow-lg" disabled={saving} style={{ fontSize: '1.1rem' }}>
+            <button type="submit" className="btn-rh btn-rh-primary px-5" disabled={saving}>
               {saving
                 ? <><span className="spinner-border spinner-border-sm me-2" />Saving...</>
-                : <><i className="bi bi-check-circle-fill me-2" />{isEdit ? 'Save listing' : 'Create listing'}</>}
+                : <>{isEdit ? 'Save listing' : 'Create listing'}</>}
             </button>
           </div>
         </form>

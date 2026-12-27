@@ -1,0 +1,16 @@
+/* Get started */
+.gs-top { background: var(--ink); color: #fff; }
+.gs-top .container { padding-top: clamp(3rem, 8vh, 5.5rem); }
+.gs-top h1 { color: #fff; font-size: clamp(2.3rem, 5.4vw, 4.2rem); line-height: 1.04; letter-spacing: -0.035em; max-width: 15ch; margin: 0 0 1rem; }
+.gs-top p { color: #c3dcd8; font-size: 1.12rem; max-width: 46ch; margin: 0; }
+.gs-paths { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-top: -3.5rem; position: relative; }
+.gs-path { border-radius: var(--r-2xl); padding: clamp(1.6rem, 3vw, 2.6rem); display: flex; flex-direction: column; align-items: flex-start; }
+.gs-path h2 { font-size: 1.8rem; margin: 0 0 0.4rem; }
+.gs-path > p { color: var(--text-sub); margin: 0 0 1.4rem; }
+.gs-path ol { list-style: none; counter-reset: s; padding: 0; margin: 0 0 1.8rem; }
+.gs-path li { counter-increment: s; display: grid; grid-template-columns: 2.4rem 1fr; padding: 0.55rem 0; }
+.gs-path li::before { content: counter(s); font: 700 1.15rem 'Outfit', sans-serif; color: var(--primary-dark); }
+.gs-path .btn-rh { margin-top: auto; }
+.gs-path.student { background: #dcebe8; }
+.gs-path.landlord { background: #f3e6cf; }
+@media (max-width: 767px) { .gs-paths { grid-template-columns: minmax(0, 1fr); margin-top: -2rem; } }

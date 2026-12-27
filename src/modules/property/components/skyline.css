@@ -1,0 +1,6 @@
+.skyline { display: block; width: 100%; height: clamp(300px, 25vw, 480px); margin-top: 0.5rem; }
+.skyline-pin { cursor: pointer; animation: pin-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.skyline-pin text { font: 700 15px 'Outfit', sans-serif; font-variant-numeric: tabular-nums; }
+.skyline-pin:hover rect, .skyline-pin:hover path, .skyline-pin:focus-visible rect, .skyline-pin:focus-visible path { fill: #ffd98a; }
+.skyline-pin:focus-visible { outline: none; }
+@keyframes pin-in { from { opacity: 0; transform: translateY(-14px); } }

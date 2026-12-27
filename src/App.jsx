@@ -4,7 +4,7 @@ import { AuthProvider, useAuth } from './modules/auth/context/AuthContext'
 import { ThemeProvider } from './modules/auth/context/ThemeContext'
 import { FavoritesProvider } from './modules/favorites/FavoritesContext'
 import { ToastContainer } from 'react-toastify'
-import { AnimatePresence } from 'framer-motion'
+import { AnimatePresence, LazyMotion } from 'framer-motion'
 
 import Navbar from './shared/components/Navbar'
 import ErrorBoundary from './shared/components/ErrorBoundary'
@@ -12,6 +12,9 @@ import AnimatedPage from './shared/components/AnimatedPage'
 import HomePage from './modules/property/pages/HomePage'
 
 // Each page is downloaded when it is first opened, which keeps the first load small.
+// The animation code loads after the page itself
+const loadAnimations = () => import('./shared/utils/animations').then((m) => m.default)
+
 const LoginPage = lazy(() => import('./modules/auth/pages/LoginPage'))
 const RegisterPage = lazy(() => import('./modules/auth/pages/RegisterPage'))
 const GetStartedPage = lazy(() => import('./modules/auth/pages/GetStartedPage'))
@@ -44,7 +47,9 @@ const Spinner = () => (
 const PrivateRoute = ({ children, role }) => {
   const { user, signedOut } = useAuth()
   const location = useLocation()
-  if (!user) return <Navigate to="/login" replace state={signedOut ? null : { from: location }} />
+  // After signing out, the next person starts on their own dashboard; an opened home is worth coming back to for anyone
+  const comeBack = !signedOut || location.pathname.startsWith('/properties/')
+  if (!user) return <Navigate to="/login" replace state={comeBack ? { from: location } : null} />
   if (role && user.role !== role) return <Navigate to="/" replace />
   return children
 }
@@ -64,12 +69,13 @@ function AppRoutes() {
     <>
       <Navbar />
       <Suspense fallback={<Spinner />}>
+      <LazyMotion features={loadAnimations} strict>
       <AnimatePresence mode="wait">
         <Routes location={location} key={location.pathname}>
 
           <Route path="/" element={<StudentOnlyRoute><AnimatedPage><HomePage /></AnimatedPage></StudentOnlyRoute>} />
           <Route path="/search" element={<StudentOnlyRoute><AnimatedPage><SearchPage /></AnimatedPage></StudentOnlyRoute>} />
-          <Route path="/properties/:id" element={<AnimatedPage><PropertyDetailPage /></AnimatedPage>} />
+          <Route path="/properties/:id" element={<PrivateRoute><AnimatedPage><PropertyDetailPage /></AnimatedPage></PrivateRoute>} />
 
           <Route path="/login" element={<AnimatedPage><LoginPage /></AnimatedPage>} />
           <Route path="/register" element={<AnimatedPage><RegisterPage /></AnimatedPage>} />
@@ -108,6 +114,7 @@ function AppRoutes() {
 
         </Routes>
       </AnimatePresence>
+      </LazyMotion>
       </Suspense>
       <ToastContainer
         position="bottom-right"

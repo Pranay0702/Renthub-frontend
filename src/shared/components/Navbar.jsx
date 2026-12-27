@@ -1,7 +1,8 @@
+import Logo from '@/shared/components/Logo'
 import React, { useRef, useState, useEffect } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '@/modules/auth/context/AuthContext'
-import { getFullImageUrl } from '@/api/axios'
+import { smallImage } from '@/api/axios'
 import { getNotifications, getUnreadNotificationCount, markNotificationRead } from '@/services/notificationService'
 import { getUnreadMessageCount } from '@/services/messageService'
 import { notificationRoute, notificationStyle } from '@/shared/utils/notifications'
@@ -77,7 +78,7 @@ export default function Navbar() {
   }
 
   const messagesLabel = (
-    <>Messages{unreadMessages > 0 && <span className="badge rounded-pill bg-danger ms-1" style={{ fontSize: '0.65rem' }}>{unreadMessages}</span>}</>
+    <>Messages{unreadMessages > 0 && <span className="badge rounded-pill bg-danger ms-1" style={{ fontSize: '0.84rem' }}>{unreadMessages}</span>}</>
   )
 
   const navLinkClass = (path) =>
@@ -97,8 +98,7 @@ export default function Navbar() {
             to={user?.role === 'LANDLORD' ? '/landlord/dashboard' : user?.role === 'ADMIN' ? '/admin/dashboard' : '/'}
             id="nav-brand"
           >
-            <i className="bi bi-houses-fill" style={{ background: 'linear-gradient(135deg, var(--primary), var(--accent))', WebkitBackgroundClip: 'text', backgroundClip: 'text', WebkitTextFillColor: 'transparent' }} />
-            RentHub
+            <Logo height={30} />
           </Link>
 
           {/* Desktop nav links — Home/Browse for guests & students only */}
@@ -173,9 +173,9 @@ export default function Navbar() {
                       <div className="d-flex justify-content-between align-items-center px-4 py-3" style={{ borderBottom: '1px solid var(--border-subtle)' }}>
                         <span style={{ fontFamily: 'Outfit', fontWeight: 700, fontSize: '0.95rem', color: 'var(--text-main)' }}>
                           Notifications
-                          {unreadCount > 0 && <span className="badge-rh badge-rh-danger ms-2" style={{ padding: '2px 8px', fontSize: '0.7rem' }}>{unreadCount}</span>}
+                          {unreadCount > 0 && <span className="badge-rh badge-rh-danger ms-2" style={{ padding: '2px 8px', fontSize: '0.84rem' }}>{unreadCount}</span>}
                         </span>
-                        <button className="btn-rh btn-rh-ghost" style={{ padding: '0.2rem 0.6rem', fontSize: '0.78rem' }} onClick={() => { setShowNotifPopup(false); navigate('/notifications') }}>View all</button>
+                        <button className="btn-rh btn-rh-ghost" style={{ padding: '0.2rem 0.6rem', fontSize: '0.84rem' }} onClick={() => { setShowNotifPopup(false); navigate('/notifications') }}>View all</button>
                       </div>
                       <div style={{ maxHeight: 320, overflowY: 'auto' }}>
                         {notifList.length === 0 ? (
@@ -197,7 +197,7 @@ export default function Navbar() {
                               </div>
                               <div style={{ flex: 1, overflow: 'hidden' }}>
                                 <div style={{ fontSize: '0.83rem', fontWeight: 600, color: 'var(--text-main)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{n.title}</div>
-                                <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{n.message}</div>
+                                <div style={{ fontSize: '0.84rem', color: 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{n.message}</div>
                               </div>
                               {!n.read && <span style={{ width: 7, height: 7, borderRadius: '50%', background: 'var(--primary)', flexShrink: 0, marginTop: 4 }} />}
                             </div>
@@ -222,9 +222,9 @@ export default function Navbar() {
                     data-bs-toggle="dropdown" aria-expanded="false"
                   >
                     <span className="d-inline-flex align-items-center justify-content-center rounded-circle overflow-hidden"
-                      style={{ width: 28, height: 28, background: 'linear-gradient(135deg, var(--primary), var(--accent))', fontSize: '0.8rem', fontWeight: 700, color: 'white', flexShrink: 0 }}>
+                      style={{ width: 28, height: 28, background: 'var(--ink)', fontSize: '0.8rem', fontWeight: 700, color: 'white', flexShrink: 0 }}>
                       {user.profileImage
-                        ? <img src={getFullImageUrl(user.profileImage)} alt="avatar" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                        ? <img {...smallImage(user.profileImage)} alt="avatar" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                         : user.fullName?.charAt(0).toUpperCase()}
                     </span>
                     <span>{user.fullName?.split(' ')[0]}</span>
@@ -233,7 +233,7 @@ export default function Navbar() {
                     <li className="px-3 py-2 mb-1">
                       <div style={{ fontFamily: 'Outfit', fontWeight: 700, fontSize: '1rem', color: 'var(--text-main)' }}>{user.fullName}</div>
                       <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>{user.email}</div>
-                      <span className="badge-rh badge-rh-primary mt-1" style={{ fontSize: '0.68rem' }}>{user.role}</span>
+                      <span className="badge-rh badge-rh-primary mt-1" style={{ fontSize: '0.84rem' }}>{user.role}</span>
                     </li>
                     <li><hr style={{ margin: '0.5rem 0', borderColor: 'var(--border-subtle)' }} /></li>
                     <li><Link className="dropdown-item d-flex align-items-center gap-3" to="/profile" id="nav-profile"><i className="bi bi-person-circle" style={{ color: 'var(--primary)' }} />Profile & Settings</Link></li>
@@ -279,14 +279,14 @@ export default function Navbar() {
                 <>
                   <div className="d-flex align-items-center gap-3 mb-4 p-3 rounded-xl" style={{ background: 'var(--bg-elevated)', borderRadius: 'var(--r-lg)' }}>
                     <span className="d-inline-flex align-items-center justify-content-center rounded-circle overflow-hidden"
-                      style={{ width: 44, height: 44, background: 'linear-gradient(135deg, var(--primary), var(--accent))', fontFamily: 'Outfit', fontWeight: 700, color: 'white', flexShrink: 0 }}>
+                      style={{ width: 44, height: 44, background: 'var(--ink)', fontFamily: 'Outfit', fontWeight: 700, color: 'white', flexShrink: 0 }}>
                       {user.profileImage
-                        ? <img src={getFullImageUrl(user.profileImage)} alt="avatar" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                        ? <img {...smallImage(user.profileImage)} alt="avatar" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                         : user.fullName?.charAt(0).toUpperCase()}
                     </span>
                     <div>
                       <div style={{ fontFamily: 'Outfit', fontWeight: 700, fontSize: '0.95rem', color: 'var(--text-main)' }}>{user.fullName}</div>
-                      <span className="badge-rh badge-rh-primary" style={{ fontSize: '0.65rem' }}>{user.role}</span>
+                      <span className="badge-rh badge-rh-primary" style={{ fontSize: '0.84rem' }}>{user.role}</span>
                     </div>
                   </div>
 

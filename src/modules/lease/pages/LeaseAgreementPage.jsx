@@ -1,4 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react'
+import { formatDay } from '@/shared/utils/dates'
+import { rupees } from '@/shared/utils/format'
+import '@/modules/booking/pages/bookings.css'
 import { useParams, useNavigate } from 'react-router-dom'
 import { notifySuccess, notifyError } from '@/shared/utils/toast'
 import { useAuth } from '@/modules/auth/context/AuthContext'
@@ -75,8 +78,8 @@ export default function LeaseAgreementPage() {
   if (loading) return <div className="spinner-overlay"><div className="spinner-rh" /></div>
 
   return (
-    <div style={{ background: 'var(--bg-main)', minHeight: 'calc(100vh - 65px)', padding: '2.5rem 0' }}>
-      <div className="container" style={{ maxWidth: 800 }}>
+    <div>
+      <div className="container page" style={{ maxWidth: 900 }}>
         {/* Back */}
         <button className="btn-back" onClick={() => navigate(-1)} id="lease-back">
           <i className="bi bi-arrow-left" /> Back to Bookings
@@ -87,7 +90,7 @@ export default function LeaseAgreementPage() {
           <div className="lease-card animate-fade-up">
             <div className="lease-header text-center">
               <i className="bi bi-file-earmark-text-fill d-block mb-3" style={{ fontSize: '2.5rem', opacity: 0.7 }} />
-              <h2 style={{ fontFamily: 'Outfit', fontWeight: 800, fontSize: '1.5rem', margin: 0 }}>No Lease Agreement Yet</h2>
+              <h2 style={{ fontFamily: 'Outfit', fontWeight: 700, fontSize: '1.5rem', margin: 0 }}>No Lease Agreement Yet</h2>
             </div>
             <div style={{ padding: '2.5rem', textAlign: 'center' }}>
               <p style={{ color: 'var(--text-muted)', marginBottom: '2rem', fontSize: '0.95rem', lineHeight: 1.7 }}>
@@ -118,64 +121,38 @@ export default function LeaseAgreementPage() {
             <div className="lease-header">
               <div className="d-flex align-items-center justify-content-between flex-wrap gap-3">
                 <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem' }}>
-                    <i className="bi bi-file-earmark-text-fill" style={{ fontSize: '1.25rem', opacity: 0.8 }} />
-                    <span style={{ fontSize: '0.8rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '1.5px', opacity: 0.7 }}>Lease Agreement</span>
-                  </div>
-                  <h1 style={{ fontFamily: 'Outfit', fontWeight: 800, fontSize: '1.5rem', color: 'white', margin: 0 }}>
+                  <span style={{ color: '#c3dcd8' }}>Lease Agreement</span>
+                  <h1 style={{ fontFamily: 'Outfit', fontWeight: 700, fontSize: '1.5rem', color: 'white', margin: 0 }}>
                     {lease.propertyTitle || `Property #${lease.propertyId}`}
                   </h1>
                 </div>
-                {isSigned.both ? (
-                  <span className="badge-verified" style={{ fontSize: '0.82rem', padding: '0.5rem 1rem', background: 'rgba(16,185,129,0.2)', border: '1px solid rgba(16,185,129,0.4)', color: '#4ade80' }}>
-                    <i className="bi bi-check-circle-fill" />Fully Executed
-                  </span>
-                ) : (
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', background: 'rgba(245,158,11,0.2)', border: '1px solid rgba(245,158,11,0.3)', borderRadius: 'var(--r-pill)', color: '#fcd34d', fontSize: '0.78rem', fontWeight: 700, padding: '0.4rem 0.9rem' }}>
-                    <i className="bi bi-hourglass-split" />Awaiting Signatures
-                  </span>
-                )}
+                <span className={`badge-rh ${isSigned.both ? 'badge-rh-success' : 'badge-rh-warning'}`}>{isSigned.both ? 'Fully Executed' : 'Awaiting Signatures'}</span>
               </div>
             </div>
 
             <div style={{ padding: '2rem' }}>
-              {/* Lease details grid */}
-              <div className="row g-3 mb-4">
+              <dl className="booking-facts mt-0 mb-4">
                 {[
-                  { icon: 'bi-person-fill', label: 'Tenant', value: lease.studentName || 'N/A', color: 'var(--primary)' },
-                  { icon: 'bi-person-badge-fill', label: 'Landlord', value: lease.landlordName || 'N/A', color: 'var(--accent)' },
-                  { icon: 'bi-calendar-event-fill', label: 'Move-in Date', value: lease.startDate ? new Date(lease.startDate).toLocaleDateString() : 'N/A', color: 'var(--success)' },
-                  { icon: 'bi-calendar-x-fill', label: 'Lease End', value: lease.endDate ? new Date(lease.endDate).toLocaleDateString() : 'N/A', color: 'var(--amber)' },
-                  { icon: 'bi-cash-coin', label: 'Monthly Rent', value: lease.monthlyRent ? `Rs. ${Number(lease.monthlyRent).toLocaleString()}` : 'N/A', color: 'var(--primary)' },
-                  { icon: 'bi-shield-lock-fill', label: 'Deposit', value: lease.securityDeposit ? `Rs. ${Number(lease.securityDeposit).toLocaleString()}` : 'N/A', color: 'var(--success)' },
-                ].map(item => (
-                  <div className="col-6 col-md-4" key={item.label}>
-                    <div style={{ background: 'var(--bg-elevated)', borderRadius: 'var(--r-lg)', padding: '1rem', border: '1px solid var(--border-subtle)' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.4rem' }}>
-                        <i className={`bi ${item.icon}`} style={{ color: item.color, fontSize: '0.9rem' }} />
-                        <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px' }}>{item.label}</span>
-                      </div>
-                      <div style={{ fontFamily: 'Outfit', fontWeight: 700, color: 'var(--text-main)', fontSize: '0.95rem' }}>{item.value}</div>
-                    </div>
-                  </div>
-                ))}
-              </div>
+                  ['Tenant', lease.studentName],
+                  ['Landlord', lease.landlordName],
+                  ['Move in', lease.startDate && formatDay(lease.startDate)],
+                  ['Ends', lease.endDate && formatDay(lease.endDate)],
+                  ['Rent a month', lease.monthlyRent && rupees(lease.monthlyRent)],
+                  ['Deposit', lease.securityDeposit ? rupees(lease.securityDeposit) : 'None'],
+                ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || 'Not set'}</dd></div>)}
+              </dl>
 
               {/* Terms */}
               {lease.terms && (
-                <div style={{ background: 'var(--bg-elevated)', borderRadius: 'var(--r-lg)', padding: '1.25rem 1.5rem', marginBottom: '1.5rem', border: '1px solid var(--border-subtle)' }}>
-                  <div style={{ fontSize: '0.78rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.8px', color: 'var(--text-muted)', marginBottom: '0.75rem' }}>
-                    <i className="bi bi-file-text me-2" style={{ color: 'var(--primary)' }} />Terms & Conditions
-                  </div>
-                  <p style={{ color: 'var(--text-sub)', fontSize: '0.9rem', lineHeight: 1.7, margin: 0, whiteSpace: 'pre-line' }}>{lease.terms}</p>
+                <div className="mb-4 pt-4 border-top">
+                  <h2 className="h5">Terms</h2>
+                  <p style={{ color: 'var(--text-sub)', lineHeight: 1.75, margin: 0, whiteSpace: 'pre-line' }}>{lease.terms}</p>
                 </div>
               )}
 
               {/* Signatures */}
               <div style={{ marginBottom: '1.5rem' }}>
-                <div style={{ fontSize: '0.78rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.8px', color: 'var(--text-muted)', marginBottom: '1rem' }}>
-                  <i className="bi bi-pen me-2" style={{ color: 'var(--primary)' }} />Digital Signatures
-                </div>
+                <h2 className="h5 mb-3">Signatures</h2>
                 <div className="row g-3">
                   {[
                     { role: 'Student / Tenant', signed: isSigned.student, name: lease.studentName, signedAt: lease.studentSignedAt },
@@ -186,7 +163,7 @@ export default function LeaseAgreementPage() {
                         {party.signed ? (
                           <>
                             <i className="bi bi-patch-check-fill" style={{ fontSize: '1.75rem', color: 'var(--success)', marginBottom: '0.5rem' }} />
-                            <div style={{ fontFamily: 'Outfit', fontWeight: 800, color: 'var(--success)', fontSize: '1rem' }}>Signed</div>
+                            <div style={{ fontFamily: 'Outfit', fontWeight: 700, color: 'var(--success)', fontSize: '1rem' }}>Signed</div>
                             <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
                               {party.name} · {party.signedAt ? new Date(party.signedAt).toLocaleString() : ''}
                             </div>
@@ -195,7 +172,7 @@ export default function LeaseAgreementPage() {
                           <>
                             <i className="bi bi-pen d-block mb-2" style={{ fontSize: '1.5rem', color: 'var(--border-medium)' }} />
                             <div style={{ fontFamily: 'Outfit', fontWeight: 700, color: 'var(--text-muted)', fontSize: '0.9rem' }}>Awaiting Signature</div>
-                            <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', opacity: 0.7 }}>{party.role}</div>
+                            <div style={{ fontSize: '0.84rem', color: 'var(--text-muted)', opacity: 0.7 }}>{party.role}</div>
                           </>
                         )}
                       </div>
@@ -214,12 +191,6 @@ export default function LeaseAgreementPage() {
                 <button id="lease-download-btn" className="btn-rh btn-rh-outline" style={{ padding: '0.85rem 1.75rem' }} onClick={handleDownload} disabled={downloading}>
                   {downloading ? <><span className="spinner-border spinner-border-sm me-2" />Downloading...</> : <><i className="bi bi-file-earmark-pdf-fill me-2" />Download PDF</>}
                 </button>
-                {isSigned.both && (
-                  <div className="d-flex align-items-center gap-2 px-3" style={{ background: 'var(--success-light)', borderRadius: 'var(--r-pill)', border: '1px solid rgba(16,185,129,0.2)' }}>
-                    <i className="bi bi-check-circle-fill" style={{ color: 'var(--success)' }} />
-                    <span style={{ color: 'var(--success)', fontWeight: 700, fontSize: '0.875rem' }}>Lease fully executed</span>
-                  </div>
-                )}
               </div>
             </div>
           </div>

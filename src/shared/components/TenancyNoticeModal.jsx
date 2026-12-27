@@ -47,8 +47,8 @@ export default function TenancyNoticeModal({ booking, onClose, onSuccess }) {
             onChange={e => setMessage(e.target.value)}
             placeholder="Explain reason and move-out expectations..." required />
           <div className="d-flex gap-2 justify-content-end">
-            <button type="button" className="btn btn-light rounded-pill px-4" onClick={onClose}>Cancel</button>
-            <button type="submit" className="btn btn-danger rounded-pill px-4" disabled={submitting}>
+            <button type="button" className="btn btn-light px-4" onClick={onClose}>Cancel</button>
+            <button type="submit" className="btn btn-danger px-4" disabled={submitting}>
               {submitting ? 'Sending...' : 'Send notice'}
             </button>
           </div>

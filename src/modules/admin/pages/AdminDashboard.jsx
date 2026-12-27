@@ -8,7 +8,9 @@ import { errorMessage } from '@/api/axios'
 import * as adminService from '@/services/adminService'
 import { useAuth } from '@/modules/auth/context/AuthContext'
 import { getListingStatusLabel } from '@/shared/utils/listingStatus'
-import { titleCase } from '@/shared/utils/format'
+import { rupees, titleCase } from '@/shared/utils/format'
+import { bookingStatus } from '@/shared/utils/bookingStatus'
+import { formatDay } from '@/shared/utils/dates'
 import ConfirmDialog from '@/shared/components/ConfirmDialog'
 
 export default function AdminDashboard() {
@@ -41,8 +43,8 @@ export default function AdminDashboard() {
   const roleChartData = useMemo(() => {
     if (!stats) return []
     return [
-      { name: 'Students', value: stats.totalStudents || 0, color: '#6366f1' },
-      { name: 'Landlords', value: stats.totalLandlords || 0, color: '#10b981' },
+      { name: 'Students', value: stats.totalStudents || 0, color: '#0f766e' },
+      { name: 'Landlords', value: stats.totalLandlords || 0, color: '#d9902f' },
     ].filter(d => d.value > 0)
   }, [stats])
 
@@ -228,107 +230,38 @@ export default function AdminDashboard() {
   }
 
   return (
-    <div className="container-fluid py-5 px-md-5">
-      {/* HEADER */}
-      <div className="d-flex align-items-center gap-3 mb-5">
-        <div className="rounded-circle d-flex align-items-center justify-content-center bg-danger text-white shadow" style={{ width: 56, height: 56 }}>
-          <i className="bi bi-shield-lock-fill fs-4" />
-        </div>
+    <div className="container page">
+      <header className="page-head">
         <div>
-          <h2 className="fw-bolder text-dark mb-1" style={{ fontFamily: 'Outfit', letterSpacing: '-0.5px' }}>
-            System Administration Panel
-          </h2>
-          <p className="text-muted mb-0">Platform stats, user control, property moderation, and compliance management.</p>
+          <h1>System Administration</h1>
+          <p>Check identities, listings, accounts and complaints.</p>
         </div>
-      </div>
+      </header>
 
-      <div className="row g-4">
-        {/* SIDEBAR TABS */}
-        <div className="col-lg-3">
-          <div className="card border-0 shadow-sm p-3 mb-4" style={{ borderRadius: 'var(--radius-xl)', background: 'var(--bg-surface)' }}>
-            <div className="nav flex-column nav-pills gap-2">
-              <button
-                className={`nav-link text-start py-3 px-4 rounded-3 d-flex align-items-center gap-3 fw-bold ${activeTab === 'overview' ? 'active bg-primary text-white shadow' : 'text-secondary hover-bg-light'}`}
-                onClick={() => setActiveTab('overview')}
-              >
-                <i className="bi bi-grid-1x2-fill" /> System Overview
-              </button>
-              <button
-                className={`nav-link text-start py-3 px-4 rounded-3 d-flex align-items-center gap-3 fw-bold position-relative ${activeTab === 'verifications' ? 'active bg-primary text-white shadow' : 'text-secondary hover-bg-light'}`}
-                onClick={() => setActiveTab('verifications')}
-              >
-                <i className="bi bi-patch-check-fill" /> Verifications
-                {verifications.length > 0 && (
-                  <span className="position-absolute end-0 me-3 badge rounded-pill bg-danger shadow-sm">
-                    {verifications.length}
-                  </span>
-                )}
-              </button>
-              <button
-                className={`nav-link text-start py-3 px-4 rounded-3 d-flex align-items-center gap-3 fw-bold ${activeTab === 'users' ? 'active bg-primary text-white shadow' : 'text-secondary hover-bg-light'}`}
-                onClick={() => setActiveTab('users')}
-              >
-                <i className="bi bi-people-fill" /> User Accounts
-              </button>
-              <button
-                className={`nav-link text-start py-3 px-4 rounded-3 d-flex align-items-center gap-3 fw-bold ${activeTab === 'properties' ? 'active bg-primary text-white shadow' : 'text-secondary hover-bg-light'}`}
-                onClick={() => setActiveTab('properties')}
-              >
-                <i className="bi bi-building-fill" /> Property Listings
-              </button>
-              <button
-                className={`nav-link text-start py-3 px-4 rounded-3 d-flex align-items-center gap-3 fw-bold ${activeTab === 'bookings' ? 'active bg-primary text-white shadow' : 'text-secondary hover-bg-light'}`}
-                onClick={() => setActiveTab('bookings')}
-              >
-                <i className="bi bi-calendar-check-fill" /> All Bookings
-              </button>
-              <button
-                className={`nav-link text-start py-3 px-4 rounded-3 d-flex align-items-center gap-3 fw-bold position-relative ${activeTab === 'reports' ? 'active bg-primary text-white shadow' : 'text-secondary hover-bg-light'}`}
-                onClick={() => setActiveTab('reports')}
-              >
-                <i className="bi bi-exclamation-triangle-fill" /> Complaint Tickets
-                {reports.length > 0 && (
-                  <span className="position-absolute end-0 me-3 badge rounded-pill bg-warning text-dark shadow-sm">
-                    {reports.length}
-                  </span>
-                )}
-              </button>
-            </div>
-          </div>
+      <div>
+        <div className="tabs" role="tablist">
+          {[['overview', 'System Overview'], ['verifications', 'Verifications', verifications.length], ['users', 'User Accounts'], ['properties', 'Property Listings'], ['bookings', 'All Bookings'], ['reports', 'Complaint Tickets', reports.length]].map(([key, label, count]) => (
+            <button key={key} type="button" role="tab" aria-selected={activeTab === key} onClick={() => setActiveTab(key)}>
+              {label}{count > 0 && <span className="badge-rh badge-rh-warning ms-2 py-0">{count}</span>}
+            </button>
+          ))}
         </div>
 
         {/* TAB CONTENTS */}
-        <div className="col-lg-9">
+        <div>
           {/* TAB: SYSTEM OVERVIEW */}
           {activeTab === 'overview' && stats && (
             <div className="animate-fade-up">
-              <div className="row g-4 mb-4">
-                {[
-                  { title: 'Total Registered Users', value: stats.totalUsers, desc: `${stats.totalStudents} Students, ${stats.totalLandlords} Landlords`, icon: 'bi-people', bg: 'var(--primary-light)', color: 'var(--primary)' },
-                  { title: 'Properties Listed', value: stats.totalProperties, desc: 'All platform listings', icon: 'bi-houses', bg: '#d1fae5', color: '#059669' },
-                  { title: 'Total Bookings placed', value: stats.totalBookings, desc: 'All booking requests', icon: 'bi-calendar-check', bg: '#e0e7ff', color: '#4f46e5' },
-                  { title: 'Unresolved Complaints', value: stats.pendingReports, desc: 'Awaiting moderation review', icon: 'bi-exclamation-triangle', bg: '#fee2e2', color: '#dc2626' }
-                ].map((kpi, idx) => (
-                  <div className="col-md-6" key={idx}>
-                    <div className="card border-0 p-4 shadow-sm h-100 hover-lift" style={{ borderRadius: 'var(--radius-xl)', background: 'var(--bg-surface)' }}>
-                      <div className="d-flex align-items-center gap-3 mb-3">
-                        <div className="rounded-circle d-flex align-items-center justify-content-center" style={{ width: 56, height: 56, background: kpi.bg, color: kpi.color }}>
-                          <i className={`bi ${kpi.icon} fs-4`}></i>
-                        </div>
-                        <div>
-                          <div className="text-muted fw-bold text-uppercase" style={{ fontSize: '0.75rem', letterSpacing: '0.5px' }}>{kpi.title}</div>
-                          <h3 className="fw-bolder mb-0 mt-1" style={{ fontFamily: 'Outfit', color: 'var(--secondary)' }}>{kpi.value}</h3>
-                        </div>
-                      </div>
-                      <div className="text-muted small mt-2">{kpi.desc}</div>
-                    </div>
-                  </div>
+              <div className="stats">
+                {[['People', stats.totalUsers, 'users', `${stats.totalStudents} students, ${stats.totalLandlords} landlords`], ['Homes listed', stats.totalProperties, 'properties'],
+                  ['Bookings', stats.totalBookings, 'bookings'], ['Waiting for verification', verifications.length, 'verifications'], ['Open complaints', stats.pendingReports, 'reports']].map(([label, value, tab, more]) => (
+                  <button key={tab} type="button" onClick={() => setActiveTab(tab)}><strong>{value}</strong><span>{label}{more && <><br />{more}</>}</span></button>
                 ))}
               </div>
 
               <div className="row g-4 mb-4">
                 <div className="col-md-6">
-                  <div className="card border-0 p-4 shadow-sm h-100" style={{ borderRadius: 'var(--radius-xl)', background: 'var(--bg-surface)' }}>
+                  <div className="card border-0 p-4 h-100" >
                     <h5 className="fw-bold mb-1" style={{ fontFamily: 'Outfit' }}>Users by role</h5>
                     <p className="text-muted small mb-3">Student vs landlord distribution</p>
                     <div style={{ height: 240 }}>
@@ -351,7 +284,7 @@ export default function AdminDashboard() {
                   </div>
                 </div>
                 <div className="col-md-6">
-                  <div className="card border-0 p-4 shadow-sm h-100" style={{ borderRadius: 'var(--radius-xl)', background: 'var(--bg-surface)' }}>
+                  <div className="card border-0 p-4 h-100" >
                     <h5 className="fw-bold mb-1" style={{ fontFamily: 'Outfit' }}>Platform activity</h5>
                     <p className="text-muted small mb-3">Listings, bookings, and moderation queue</p>
                     <div style={{ height: 240 }}>
@@ -369,28 +302,13 @@ export default function AdminDashboard() {
                 </div>
               </div>
 
-              {/* ACTION QUICK LINKS */}
-              <div className="card border-0 p-4 shadow-sm mb-4" style={{ borderRadius: 'var(--radius-xl)', background: 'var(--bg-surface)' }}>
-                <h5 className="fw-bold mb-3" style={{ fontFamily: 'Outfit' }}>Admin Quick Links</h5>
-                <div className="d-flex flex-wrap gap-2">
-                  <button className="btn btn-outline-primary rounded-pill px-4" onClick={() => setActiveTab('verifications')}>
-                    <i className="bi bi-patch-check-fill me-2" /> Pending Verifications ({verifications.length})
-                  </button>
-                  <button className="btn btn-outline-danger rounded-pill px-4" onClick={() => setActiveTab('reports')}>
-                    <i className="bi bi-exclamation-triangle-fill me-2" /> Open Complaints ({reports.length})
-                  </button>
-                  <button className="btn btn-outline-secondary rounded-pill px-4" onClick={() => setActiveTab('users')}>
-                    <i className="bi bi-people-fill me-2" /> Manage All User Accounts
-                  </button>
-                </div>
-              </div>
             </div>
           )}
 
           {/* TAB: VERIFICATIONS */}
           {activeTab === 'verifications' && (
-            <div className="card border-0 p-4 shadow-sm animate-fade-up" style={{ borderRadius: 'var(--radius-xl)', background: 'var(--bg-surface)' }}>
-              <h4 className="fw-bolder mb-4" style={{ fontFamily: 'Outfit' }}>Verification Queue</h4>
+            <div className="card border-0 p-4 animate-fade-up" >
+              <h4 className="fw-bold mb-4" style={{ fontFamily: 'Outfit' }}>Verification Queue</h4>
               {verifications.length === 0 ? (
                 <div className="text-center py-5">
                   <i className="bi bi-check-circle text-success fs-1 mb-3" />
@@ -422,7 +340,7 @@ export default function AdminDashboard() {
                           </td>
                           <td>
                             <div className="small mb-1">{titleCase(v.documentType)}</div>
-                            <button type="button" className="btn btn-sm btn-outline-primary rounded-pill" onClick={() => openDocument(v)}>
+                            <button type="button" className="btn btn-sm btn-outline-primary" onClick={() => openDocument(v)}>
                               View document
                             </button>
                           </td>
@@ -432,14 +350,14 @@ export default function AdminDashboard() {
                           <td>
                             <div className="d-flex gap-2">
                               <button
-                                className="btn btn-success btn-sm rounded-pill px-3 fw-bold"
+                                className="btn btn-success btn-sm px-3 fw-bold"
                                 disabled={processingId === v.userId}
                                 onClick={() => openVerifyLandlord(v)}
                               >
                                 {processingId === v.userId ? '...' : 'Approve'}
                               </button>
                               <button
-                                className="btn btn-outline-danger btn-sm rounded-pill px-3 fw-bold"
+                                className="btn btn-outline-danger btn-sm px-3 fw-bold"
                                 disabled={processingId === v.userId}
                                 onClick={() => openRejectLandlord(v)}
                               >
@@ -458,8 +376,8 @@ export default function AdminDashboard() {
 
           {/* TAB: USER ACCOUNTS */}
           {activeTab === 'users' && (
-            <div className="card border-0 p-4 shadow-sm animate-fade-up" style={{ borderRadius: 'var(--radius-xl)', background: 'var(--bg-surface)' }}>
-              <h4 className="fw-bolder mb-4" style={{ fontFamily: 'Outfit' }}>User Account Moderation</h4>
+            <div className="card border-0 p-4 animate-fade-up" >
+              <h4 className="fw-bold mb-4" style={{ fontFamily: 'Outfit' }}>Accounts</h4>
               <div className="table-responsive">
                 <table className="table align-middle">
                   <thead>
@@ -480,9 +398,7 @@ export default function AdminDashboard() {
                         </td>
                         <td>{u.email}</td>
                         <td>
-                          <span className="badge rounded-pill bg-light text-secondary border px-3 py-1 text-uppercase fw-bold" style={{ fontSize: '0.75rem' }}>
-                            {u.role}
-                          </span>
+                          {titleCase(u.role)}
                         </td>
                         <td>
                           {u.role === 'LANDLORD' ? (
@@ -505,7 +421,7 @@ export default function AdminDashboard() {
                             <span className="badge rounded-pill bg-light text-muted border px-3 py-2">Your account</span>
                           ) : (
                             <button
-                              className={`btn btn-sm rounded-pill px-3 fw-bold ${u.active ? 'btn-outline-danger' : 'btn-success text-white'}`}
+                              className={`btn btn-sm px-3 fw-bold ${u.active ? 'btn-outline-danger' : 'btn-success text-white'}`}
                               disabled={processingId === u.id}
                               onClick={() => openToggleUser(u)}
                             >
@@ -538,8 +454,8 @@ export default function AdminDashboard() {
 
           {/* TAB: PROPERTY LISTINGS */}
           {activeTab === 'properties' && (
-            <div className="card border-0 p-4 shadow-sm animate-fade-up" style={{ borderRadius: 'var(--radius-xl)', background: 'var(--bg-surface)' }}>
-              <h4 className="fw-bolder mb-4" style={{ fontFamily: 'Outfit' }}>Properties Listing Moderation</h4>
+            <div className="card border-0 p-4 animate-fade-up" >
+              <h4 className="fw-bold mb-4" style={{ fontFamily: 'Outfit' }}>Listings</h4>
               <div className="table-responsive">
                 <table className="table align-middle">
                   <thead>
@@ -559,7 +475,7 @@ export default function AdminDashboard() {
                           <small className="text-muted"><i className="bi bi-geo-alt me-1" />{[p.city, p.area].filter(Boolean).join(', ') || 'No location'}</small>
                         </td>
                         <td>{p.landlordName || 'N/A'}</td>
-                        <td className="fw-bold text-primary">Rs. {Number(p.pricePerMonth).toLocaleString()}</td>
+                        <td >{rupees(p.pricePerMonth)}</td>
                         <td>
                           <span className={`badge rounded-pill px-3 py-1 fw-bold ${p.adminRejected || !p.active ? 'bg-danger-subtle text-danger' : 'bg-success-subtle text-success'}`}>
                             {p.adminRejected ? 'Rejected' : p.active ? getListingStatusLabel(p.status) : 'Hidden'}
@@ -568,13 +484,13 @@ export default function AdminDashboard() {
                         <td>
                           <div className="d-flex gap-2">
                             <button
-                              className="btn btn-outline-secondary btn-sm rounded-pill px-3 fw-bold"
+                              className="btn btn-outline-secondary btn-sm px-3 fw-bold"
                               onClick={() => navigate(`/properties/${p.id}`)}
                             >
                               View
                             </button>
                             <button
-                              className={`btn btn-sm rounded-pill px-3 fw-bold ${p.adminRejected ? 'btn-success' : 'btn-outline-danger'}`}
+                              className={`btn btn-sm px-3 fw-bold ${p.adminRejected ? 'btn-success' : 'btn-outline-danger'}`}
                               disabled={processingId === p.id}
                               onClick={() => (p.adminRejected ? openRestoreProperty(p) : openRejectProperty(p))}
                             >
@@ -607,8 +523,8 @@ export default function AdminDashboard() {
 
           {/* TAB: ALL BOOKINGS */}
           {activeTab === 'bookings' && (
-            <div className="card border-0 p-4 shadow-sm animate-fade-up" style={{ borderRadius: 'var(--radius-xl)', background: 'var(--bg-surface)' }}>
-              <h4 className="fw-bolder mb-4" style={{ fontFamily: 'Outfit' }}>Platform Bookings</h4>
+            <div className="card border-0 p-4 animate-fade-up" >
+              <h4 className="fw-bold mb-4" style={{ fontFamily: 'Outfit' }}>Bookings</h4>
               {bookings.length === 0 ? (
                 <div className="text-center py-5 text-muted">No bookings found.</div>
               ) : (
@@ -631,14 +547,12 @@ export default function AdminDashboard() {
                             <small className="text-muted">{b.roomLabel || 'Whole property'}</small>
                           </td>
                           <td>{b.studentName}</td>
-                          <td className="fw-bold text-primary">Rs. {Number(b.bookingAmount || b.totalAmount || 0).toLocaleString()}</td>
+                          <td >{rupees(b.bookingAmount || b.totalAmount)}</td>
                           <td>
-                            <span className="badge rounded-pill bg-light text-dark border px-3 py-1 fw-bold">
-                              {b.bookingStatus || b.status}
-                            </span>
+                            <span className="badge-rh" style={{ background: bookingStatus(b.bookingStatus || b.status).bg, color: bookingStatus(b.bookingStatus || b.status).color }}>{bookingStatus(b.bookingStatus || b.status).label}</span>
                           </td>
                           <td className="text-muted small">
-                            {b.moveInDate ? new Date(b.moveInDate).toLocaleDateString() : '—'}
+                            {b.moveInDate ? formatDay(b.moveInDate) : '—'}
                           </td>
                         </tr>
                       ))}
@@ -662,8 +576,8 @@ export default function AdminDashboard() {
 
           {/* TAB: COMPLAINT TICKETS */}
           {activeTab === 'reports' && (
-            <div className="card border-0 p-4 shadow-sm animate-fade-up" style={{ borderRadius: 'var(--radius-xl)', background: 'var(--bg-surface)' }}>
-              <h4 className="fw-bolder mb-4" style={{ fontFamily: 'Outfit' }}>Complaint & Reporting Tickets</h4>
+            <div className="card border-0 p-4 animate-fade-up" >
+              <h4 className="fw-bold mb-4" style={{ fontFamily: 'Outfit' }}>Complaints</h4>
               {reports.length === 0 ? (
                 <div className="text-center py-5">
                   <i className="bi bi-shield-fill-check text-success fs-1 mb-3" />
@@ -673,13 +587,13 @@ export default function AdminDashboard() {
               ) : (
                 <div className="d-flex flex-column gap-3">
                   {reports.map(r => (
-                    <div key={r.id} className="card border p-4 shadow-sm rounded-4" style={{ background: '#f8fafc' }}>
+                    <div key={r.id} className="card border p-4 rounded-4" style={{ background: 'var(--bg-elevated)' }}>
                       <div className="d-flex justify-content-between align-items-start flex-wrap gap-2">
                         <div>
-                          <div className="fw-bold text-secondary text-uppercase mb-1" style={{ fontSize: '0.75rem', letterSpacing: '0.5px' }}>
+                          <div className="fw-bold text-secondary mb-1" style={{ fontSize: '0.84rem' }}>
                             Report Ticket #{r.id.substring(0, 8)}
                           </div>
-                          <h5 className="fw-bolder text-dark mb-2" style={{ fontFamily: 'Outfit' }}>{r.reason}</h5>
+                          <h5 className="fw-bold text-dark mb-2" style={{ fontFamily: 'Outfit' }}>{r.reason}</h5>
                           <div className="d-flex flex-wrap gap-3" style={{ fontSize: '0.82rem' }}>
                             <span className="text-muted">
                               <i className="bi bi-person me-1" /> Reported By: <strong>{r.reporterName}</strong>
@@ -690,18 +604,18 @@ export default function AdminDashboard() {
                           </div>
                         </div>
                         <div className="d-flex align-items-center gap-2">
-                          <span className="badge rounded-pill bg-warning-subtle text-warning px-3 py-2 fw-bold text-uppercase" style={{ fontSize: '0.75rem' }}>
+                          <span className="badge rounded-pill bg-warning-subtle text-warning px-3 py-2 fw-bold" style={{ fontSize: '0.84rem' }}>
                             {r.status}
                           </span>
                           <button
-                            className="btn btn-success btn-sm rounded-pill px-3 fw-bold"
+                            className="btn btn-success btn-sm px-3 fw-bold"
                             disabled={processingId === r.id}
                             onClick={() => openReportStatus(r, 'APPROVED')}
                           >
                             Uphold
                           </button>
                           <button
-                            className="btn btn-outline-secondary btn-sm rounded-pill px-3 fw-bold"
+                            className="btn btn-outline-secondary btn-sm px-3 fw-bold"
                             disabled={processingId === r.id}
                             onClick={() => openReportStatus(r, 'REJECTED')}
                           >
@@ -730,7 +644,7 @@ export default function AdminDashboard() {
       >
         {(confirm?.type === 'REJECT_PROPERTY' || confirm?.type === 'REJECT_LANDLORD') && (
           <div>
-            <label className="form-label small fw-bold text-muted text-uppercase">Rejection note (optional)</label>
+            <label className="form-label small fw-bold text-muted">Rejection note (optional)</label>
             <textarea
               className="form-control rounded-3"
               rows={3}

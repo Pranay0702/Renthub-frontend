@@ -1,77 +1,98 @@
-import React, { useState, useEffect, useRef } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { useAuth } from '../../auth/context/AuthContext'
-import { motion, useInView } from 'framer-motion'
+import React, { useState, useEffect } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { smallImage } from '@/api/axios'
+import { useAuth } from '@/modules/auth/context/AuthContext'
 import PropertyCard from '@/modules/property/components/PropertyCard'
-import PropertyCardSkeleton from '../../../shared/components/PropertyCardSkeleton'
-import Footer from '../../../shared/components/Footer'
+import Skyline from '@/modules/property/components/Skyline'
+import PropertyCardSkeleton from '@/shared/components/PropertyCardSkeleton'
+import Footer from '@/shared/components/Footer'
+import { useCities } from '@/shared/hooks/useCities'
 import { getPublicStats, getRecommendations, searchProperties } from '@/services/propertyService'
-import { showFallbackImage } from '@/api/axios'
+import './home.css'
 
 const TYPES = [
-  { label: 'All',       value: '',          icon: 'bi-grid-fill' },
-  { label: 'Room',      value: 'ROOM',      icon: 'bi-door-open-fill' },
-  { label: 'Flat',      value: 'FLAT',      icon: 'bi-building' },
-  { label: 'Apartment', value: 'APARTMENT', icon: 'bi-buildings-fill' },
-  { label: 'Hostel',    value: 'HOSTEL',    icon: 'bi-house-heart-fill' },
-  { label: 'House',     value: 'HOUSE',     icon: 'bi-house-fill' },
+  { label: 'All homes', value: '' },
+  { label: 'Rooms', value: 'ROOM' },
+  { label: 'Flats', value: 'FLAT' },
+  { label: 'Apartments', value: 'APARTMENT' },
+  { label: 'Hostels', value: 'HOSTEL' },
+  { label: 'Houses', value: 'HOUSE' },
 ]
 
-const STATS = [
-  { key: 'listings',  label: 'Active listings', icon: 'bi-houses-fill',       color: 'var(--primary)' },
-  { key: 'students',  label: 'Students',        icon: 'bi-people-fill',       color: 'var(--success)' },
-  { key: 'landlords', label: 'Landlords',       icon: 'bi-person-badge-fill', color: 'var(--accent)' },
-  { key: 'colleges',  label: 'Colleges mapped', icon: 'bi-mortarboard-fill',  color: 'var(--amber)' },
-]
+const count = (n, one, many) => `${n.toLocaleString()} ${n === 1 ? one : many}`
 
-const HOW_IT_WORKS = [
-  { step: '01', icon: 'bi-search', title: 'Search Smarter', desc: 'Browse rooms, flats and hostels across Nepal with powerful filters and interactive map search.' },
-  { step: '02', icon: 'bi-calendar-check-fill', title: 'Request to Book', desc: 'Send a lease request directly to the landlord. You are notified as soon as they respond.' },
-  { step: '03', icon: 'bi-house-heart-fill', title: 'Move In Happy', desc: 'Sign your digital lease, pay with eSewa or cash, and move into your new home.' },
-]
+/** Places for up to four real prices on the drawn map */
+const MAP_SPOTS = [[330, 92], [150, 150], [500, 165], [640, 70]]
 
-
-// Animated counter
-function CounterStat({ num, label, icon, color }) {
-  const ref   = useRef(null)
-  const inView = useInView(ref, { once: true })
+function MapArt({ listings }) {
   return (
-    <div ref={ref} className="text-center px-2">
-      <div style={{ fontSize: '1.75rem', color, marginBottom: '0.5rem' }}>
-        <i className={`bi ${icon}`} />
-      </div>
-      <div style={{ fontFamily: 'Outfit', fontWeight: 800, fontSize: '2.25rem', color: 'var(--text-main)', lineHeight: 1 }}>
-        <motion.span
-          initial={{ opacity: 0, y: 10 }}
-          animate={inView ? { opacity: 1, y: 0 } : {}}
-          transition={{ duration: 0.5 }}
-        >
-          {num}
-        </motion.span>
-      </div>
-      <div style={{ color: 'var(--text-muted)', fontSize: '0.82rem', marginTop: '0.35rem', textTransform: 'uppercase', letterSpacing: '0.5px', fontWeight: 500 }}>{label}</div>
-    </div>
+    <svg className="lp-tile-art" viewBox="0 0 760 260" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <path d="M-10 205C120 150 190 250 330 200S560 215 770 130" fill="none" stroke="#9cc9d8" strokeWidth="24" />
+      <path d="M40 -10L110 270M-10 95L770 60M250 -10L300 270M430 -10C420 90 470 160 560 270M-10 30L240 125L770 215M610 -10L700 270" fill="none" stroke="#fff" strokeWidth="9" />
+      <path d="M455 18h110v36H458zM125 180h80v44h-68z" fill="#a9d0b4" />
+      {listings.slice(0, MAP_SPOTS.length).map((p, i) => {
+        const [x, y] = MAP_SPOTS[i], label = `Rs. ${Number(p.pricePerMonth).toLocaleString()}`, w = label.length * 8.4 + 26
+        return (
+          <g key={p.id}>
+            <rect x={x - w / 2} y={y} width={w} height="34" rx="17" fill={i === 0 ? '#0f766e' : '#fff'} />
+            <text x={x} y={y + 22.5} textAnchor="middle" fill={i === 0 ? '#fff' : '#0f2f2c'}>{label}</text>
+          </g>
+        )
+      })}
+    </svg>
+  )
+}
+
+function LeaseArt() {
+  return (
+    <svg className="lp-tile-art" viewBox="0 0 480 230" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+      <path d="M95 20h290v230H95z" fill="#fff" />
+      <path d="M125 52h130M125 74h230M125 92h200" stroke="#dccfb6" strokeWidth="7" strokeLinecap="round" />
+      {[...Array(12)].map((_, i) => (
+        <rect key={i} x={125 + (i % 6) * 39} y={114 + Math.floor(i / 6) * 32} width="31" height="24" rx="7" fill={i < 5 ? '#0f766e' : '#f3e6cf'} />
+      ))}
+      <path d="M128 212c14 -26 24 -24 16 -4s16 -18 22 -10s4 12 16 0s10 8 24 0s18 6 36 -4" fill="none" stroke="#c2410c" strokeWidth="4" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+function MatesArt() {
+  return (
+    <svg className="lp-tile-art" viewBox="0 0 760 230" preserveAspectRatio="xMinYMax slice" aria-hidden="true">
+      <path d="M0 214h760v20H0z" fill="#7c3a27" />
+      <path d="M452 214V40h170v174z" fill="#fff" /><path d="M464 52h146v150H464zM537 52v150M464 122h146" fill="#ffd98a" stroke="#fff" strokeWidth="8" />
+      <path d="M118 214v-52h196v52M118 176h196" fill="#0f766e" stroke="#0b5c55" strokeWidth="8" strokeLinejoin="round" />
+      <path d="M150 164c0 -62 66 -62 66 0z" fill="#c2410c" /><circle cx="183" cy="94" r="22" fill="#8a4b32" /><path d="M160 92c0 -34 46 -34 46 0c-14 -10 -30 -12 -46 0z" fill="#2a1a14" />
+      <path d="M222 164c0 -62 66 -62 66 0z" fill="#e9b949" /><circle cx="255" cy="94" r="22" fill="#b9754f" /><path d="M232 100c-6 -44 52 -44 46 6c-8 -14 -22 -24 -46 -6z" fill="#2a1a14" />
+      <path d="M372 214v-44h38v44z" fill="#c2410c" /><path d="M391 170c-34 -18 -26 -52 -20 -62c14 14 20 34 20 62c0 -34 10 -56 28 -66c6 26 0 50 -28 66" fill="#3f7d55" />
+    </svg>
   )
 }
 
 export default function HomePage() {
-  const { user }       = useAuth()
-  const navigate       = useNavigate()
-  const [featured, setFeatured]               = useState([])
-  const [recommended, setRecommended]         = useState([])
-  const [stats, setStats]                     = useState(null)
-  const [featuredLoading, setFeaturedLoading] = useState(true)
-  const [activeType, setActiveType]           = useState('')
-  const [keyword, setKeyword]                 = useState('')
+  const { user } = useAuth()
+  const navigate = useNavigate()
+  const cities = useCities()
+  const [listings, setListings] = useState([])
+  const [newest, setNewest] = useState([])
+  const [recommended, setRecommended] = useState([])
+  const [stats, setStats] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [activeType, setActiveType] = useState('')
+  const [search, setSearch] = useState({ place: '', type: '', maxPrice: '' })
 
   useEffect(() => { getPublicStats().then(setStats).catch(() => {}) }, [])
 
   useEffect(() => {
     let current = true
     searchProperties({ page: 0, size: 6, type: activeType || undefined })
-      .then(result => { if (current) setFeatured(result.items) })
-      .catch(() => { if (current) setFeatured([]) })
-      .finally(() => { if (current) setFeaturedLoading(false) })
+      .then(result => {
+        if (!current) return
+        setListings(result.items)
+        if (!activeType) setNewest(result.items)
+      })
+      .catch(() => { if (current) setListings([]) })
+      .finally(() => { if (current) setLoading(false) })
     return () => { current = false }
   }, [activeType])
 
@@ -80,319 +101,147 @@ export default function HomePage() {
     getRecommendations().then(setRecommended).catch(() => {})
   }, [user?.role])
 
-  const handleHeroSearch = e => {
+  const change = e => setSearch(old => ({ ...old, [e.target.name]: e.target.value }))
+
+  const handleSearch = e => {
     e.preventDefault()
-    navigate(keyword.trim() ? `/search?keyword=${encodeURIComponent(keyword)}` : '/search')
+    const place = search.place.trim()
+    const city = cities.find(c => c.name.toLowerCase() === place.toLowerCase())
+    const params = new URLSearchParams()
+    if (place) params.set(city ? 'city' : 'keyword', city ? city.name : place)
+    if (search.type) params.set('type', search.type)
+    if (search.maxPrice) params.set('maxPrice', search.maxPrice)
+    navigate(params.size ? `/search?${params}` : '/search')
   }
 
+  const tour = newest.find(p => p.tours360?.length && p.images?.length) || newest.find(p => p.images?.length)
+  const landlord = user?.role === 'LANDLORD'
+
   return (
-    <div style={{ background: 'var(--bg-main)' }}>
-      {/* ── HERO ── */}
-      <section
-        className="hero-section"
-        style={{ minHeight: 'calc(100vh - 65px)', background: 'var(--bg-base)' }}
-      >
-        {/* Ambient gradient orbs */}
-        <div style={{ position: 'absolute', width: 700, height: 700, borderRadius: '50%', background: 'radial-gradient(circle, rgba(15,118,110,0.12) 0%, transparent 70%)', top: '-15%', right: '-10%', filter: 'blur(60px)', pointerEvents: 'none' }} />
-        <div style={{ position: 'absolute', width: 500, height: 500, borderRadius: '50%', background: 'radial-gradient(circle, rgba(14,165,233,0.08) 0%, transparent 70%)', bottom: '5%', left: '-8%', filter: 'blur(50px)', pointerEvents: 'none' }} />
+    <div>
+      <section className="lp-hero">
+        <div className="container lp-hero-text">
+          <h1>Find a home near your college</h1>
+          <p>Search rooms, flats and hostels across Nepal, look around in 360°, then book and pay your rent online.</p>
+          <form className="lp-search" onSubmit={handleSearch} id="hero-search-form">
+            <label>
+              <span>Where</span>
+              <input id="hero-search-input" name="place" value={search.place} onChange={change} list="hero-cities" placeholder="City, area or keyword" autoComplete="off" />
+            </label>
+            <label>
+              <span>Type</span>
+              <select name="type" value={search.type} onChange={change}>
+                {TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
+              </select>
+            </label>
+            <label>
+              <span>Monthly rent up to</span>
+              <input name="maxPrice" type="number" min="0" step="500" inputMode="numeric" value={search.maxPrice} onChange={change} placeholder="Any amount" />
+            </label>
+            <button type="submit" id="hero-search-btn">Search</button>
+          </form>
+          <datalist id="hero-cities">{cities.map(c => <option key={c.name} value={c.name} />)}</datalist>
+          <nav className="lp-cities" aria-label="Homes by city">
+            {cities.slice(0, 4).map(c => <Link key={c.name} to={`/search?city=${encodeURIComponent(c.name)}`}>{c.name}</Link>)}
+          </nav>
+        </div>
+        <Skyline listings={newest} />
+      </section>
 
-        {/* Grid pattern overlay */}
-        <div style={{
-          position: 'absolute', inset: 0, opacity: 0.03,
-          backgroundImage: `linear-gradient(var(--border-light) 1px, transparent 1px), linear-gradient(90deg, var(--border-light) 1px, transparent 1px)`,
-          backgroundSize: '50px 50px', pointerEvents: 'none'
-        }} />
-
-        <div className="container hero-content px-4 py-5">
-          <div className="row align-items-center g-5" style={{ minHeight: 'calc(100vh - 65px)' }}>
-            <div className="col-lg-6">
-              <motion.div initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}>
-                <div className="hero-eyebrow">
-                  <i className="bi bi-geo-alt-fill" /> Nepal's Premier Student Housing Platform
-                </div>
-                <h1 className="hero-title">
-                  Find Your<br />
-                  Perfect <span className="gradient-text">Home</span><br />
-                  in Nepal.
-                </h1>
-                <p className="hero-sub">
-                  Rooms, flats, apartments and hostels with real photos, clear prices, 360° tours and online booking.
+      <section className="lp-section">
+        <div className="container">
+          <div className="d-flex flex-wrap justify-content-between align-items-end gap-3">
+            <div>
+              <h2>New on RentHub</h2>
+              {stats && (
+                <p className="lp-lead">
+                  {count(stats.listings, 'home', 'homes')} listed, with distances to {count(stats.colleges, 'college', 'colleges')}.
                 </p>
-
-                {/* Search pill */}
-                <form onSubmit={handleHeroSearch} id="hero-search-form">
-                  <div className="hero-search-pill mb-4" style={{ maxWidth: 540 }}>
-                    <i className="bi bi-search" style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
-                    <input
-                      id="hero-search-input"
-                      type="text"
-                      value={keyword}
-                      onChange={e => setKeyword(e.target.value)}
-                      placeholder="Search by city, area or keyword..."
-                    />
-                    <button type="submit" className="btn-rh btn-rh-primary" style={{ padding: '0.6rem 1.25rem', whiteSpace: 'nowrap' }} id="hero-search-btn">
-                      Search <i className="bi bi-arrow-right ms-1" />
-                    </button>
-                  </div>
-                </form>
-
-                <div className="d-flex flex-wrap gap-3">
-                  <button
-                    id="hero-explore-map"
-                    onClick={() => navigate('/search')}
-                    className="btn-rh btn-rh-primary"
-                    style={{ padding: '0.85rem 2rem', fontSize: '1rem' }}
-                  >
-                    <i className="bi bi-map-fill me-2" />Explore on Map
-                  </button>
-                  {user ? (
-                    <button
-                      id="hero-dashboard"
-                      onClick={() => navigate(
-                        user.role === 'STUDENT' ? '/student/dashboard'
-                          : user.role === 'ADMIN' ? '/admin/dashboard'
-                            : '/landlord/dashboard'
-                      )}
-                      className="btn-rh btn-rh-outline"
-                      style={{ padding: '0.85rem 2rem', fontSize: '1rem' }}
-                    >
-                      <i className="bi bi-speedometer2 me-2" />My Dashboard
-                    </button>
-                  ) : (
-                    <button
-                      id="hero-join"
-                      onClick={() => navigate('/register')}
-                      className="btn-rh btn-rh-outline"
-                      style={{ padding: '0.85rem 2rem', fontSize: '1rem' }}
-                    >
-                      Join Free <i className="bi bi-arrow-right ms-1" />
-                    </button>
-                  )}
-                </div>
-              </motion.div>
+              )}
             </div>
+            <Link to="/search" id="view-all-properties" className="lp-link">See all homes <i className="bi bi-arrow-right" /></Link>
+          </div>
 
-            {/* Right side — floating property card mockup */}
-            <div className="col-lg-6 d-none d-lg-flex justify-content-center">
-              <motion.div
-                initial={{ opacity: 0, x: 50 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ duration: 0.8, delay: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                className="animate-float"
-                style={{ position: 'relative', maxWidth: 420, width: '100%' }}
-              >
-                {/* Main card mockup */}
-                <div style={{ background: 'var(--bg-surface)', borderRadius: 'var(--r-xl)', border: '1px solid var(--border-light)', overflow: 'hidden', boxShadow: '0 40px 80px rgba(0,0,0,0.6)' }}>
-                  <div style={{ height: 220, background: 'linear-gradient(135deg, #1e2535, #0d1b3e)', position: 'relative', overflow: 'hidden' }}>
-                    <img
-                      src="https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?q=80&w=800&auto=format&fit=crop"
-                      alt=""
-                      onError={showFallbackImage}
-                      style={{ width: '100%', height: '100%', objectFit: 'cover', opacity: 0.7 }}
-                    />
-                    <div style={{ position: 'absolute', top: '0.9rem', left: '0.9rem' }}>
-                      <span className="badge-type">APARTMENT</span>
-                    </div>
-                    <div style={{ position: 'absolute', top: '0.9rem', right: '0.9rem' }}>
-                      <span className="badge-360"><i className="bi bi-badge-vr" /> 360°</span>
-                    </div>
-                  </div>
-                  <div style={{ padding: '1.25rem 1.5rem' }}>
-                    <div style={{ fontFamily: 'Outfit', fontWeight: 700, fontSize: '1.1rem', color: 'var(--text-main)', marginBottom: '0.4rem' }}>Modern Studio in Thamel</div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: 'var(--text-muted)', fontSize: '0.83rem', marginBottom: '1rem' }}>
-                      <i className="bi bi-geo-alt-fill" style={{ color: 'var(--primary)' }} />Thamel, Kathmandu
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <div>
-                        <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px', fontWeight: 700 }}>Monthly Rent</div>
-                        <div style={{ fontFamily: 'Outfit', fontWeight: 800, fontSize: '1.3rem', color: 'var(--primary)' }}>Rs. 18,000</div>
-                      </div>
-                      <span className="badge-rh badge-rh-success">Available</span>
-                    </div>
-                  </div>
-                </div>
+          <div className="lp-types">
+            {TYPES.map(t => (
+              <button key={t.value} type="button" id={`type-filter-${t.value || 'all'}`} aria-pressed={activeType === t.value}
+                onClick={() => { if (t.value !== activeType) { setLoading(true); setActiveType(t.value) } }}>
+                {t.label}
+              </button>
+            ))}
+          </div>
 
-                {/* Floating badge - verified */}
-                <motion.div
-                  animate={{ y: [0, -8, 0] }}
-                  transition={{ duration: 3, repeat: Infinity, delay: 0.5 }}
-                  style={{ position: 'absolute', top: -46, right: -16, background: 'var(--bg-surface)', border: '1px solid rgba(16,185,129,0.3)', borderRadius: 'var(--r-lg)', padding: '0.65rem 1rem', boxShadow: 'var(--shadow-lg)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}
-                >
-                  <div style={{ width: 32, height: 32, borderRadius: '50%', background: 'var(--success-light)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <i className="bi bi-shield-fill-check" style={{ color: 'var(--success)', fontSize: '0.9rem' }} />
-                  </div>
-                  <div>
-                    <div style={{ fontFamily: 'Outfit', fontWeight: 700, fontSize: '0.8rem', color: 'var(--text-main)' }}>Verified Listing</div>
-                    <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Landlord verified</div>
-                  </div>
-                </motion.div>
-
-                {/* Floating badge - booking */}
-                <motion.div
-                  animate={{ y: [0, 8, 0] }}
-                  transition={{ duration: 3.5, repeat: Infinity, delay: 1 }}
-                  style={{ position: 'absolute', bottom: -46, left: -16, background: 'var(--bg-surface)', border: '1px solid var(--border-light)', borderRadius: 'var(--r-lg)', padding: '0.65rem 1rem', boxShadow: 'var(--shadow-lg)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}
-                >
-                  <div style={{ width: 32, height: 32, borderRadius: '50%', background: 'var(--primary-light)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <i className="bi bi-calendar-check-fill" style={{ color: 'var(--primary)', fontSize: '0.9rem' }} />
-                  </div>
-                  <div>
-                    <div style={{ fontFamily: 'Outfit', fontWeight: 700, fontSize: '0.8rem', color: 'var(--text-main)' }}>Online Booking</div>
-                    <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Request sent</div>
-                  </div>
-                </motion.div>
-              </motion.div>
+          {!loading && listings.length === 0 ? (
+            <p className="lp-lead">Nothing here right now. Try another type, or <Link to="/search" className="lp-link">see all homes</Link>.</p>
+          ) : (
+            <div className="row g-4">
+              {loading
+                ? [...Array(3)].map((_, i) => <div className="col-sm-6 col-lg-4" key={i}><PropertyCardSkeleton /></div>)
+                : listings.map(p => <div className="col-sm-6 col-lg-4" key={p.id}><PropertyCard property={p} /></div>)}
             </div>
+          )}
+        </div>
+      </section>
+
+      {user?.role === 'STUDENT' && recommended.length > 0 && (
+        <section className="lp-section pt-0">
+          <div className="container">
+            <h2 className="mb-4">Picked for you</h2>
+            <div className="row g-4">
+              {recommended.slice(0, 3).map(p => <div className="col-sm-6 col-lg-4" key={p.id}><PropertyCard property={p} /></div>)}
+            </div>
+          </div>
+        </section>
+      )}
+
+      <section className="lp-section" style={{ background: 'var(--bg-surface)' }}>
+        <div className="container">
+          <h2>From first search to moving in</h2>
+          <div className="lp-bento">
+            <Link to="/search" className="lp-tile wide" id="map-cta-btn">
+              <div className="lp-tile-text">
+                <h3>See every rent on the map</h3>
+                <p>Move the map and the list follows. Pick your college to see how far each home is.</p>
+              </div>
+              <MapArt listings={newest} />
+            </Link>
+            <Link to={tour ? `/properties/${tour.id}` : '/search'} className="lp-tile slim tour">
+              {tour && <img {...smallImage(tour.images[0].imageUrl)} alt="" loading="lazy" />}
+              <span className="lp-tour-mark" aria-hidden="true">360°</span>
+              <div className="lp-tile-text">
+                <h3>Look around before you visit</h3>
+                <p>Homes with a 360° tour let you stand in the room from your phone.</p>
+              </div>
+            </Link>
+            <Link to={user?.role === 'STUDENT' ? '/student/bookings' : '/register'} className="lp-tile slim lease">
+              <div className="lp-tile-text">
+                <h3>Sign and pay in one place</h3>
+                <p>Sign the lease online, then pay each month with eSewa or cash.</p>
+              </div>
+              <LeaseArt />
+            </Link>
+            <Link to={user?.role === 'STUDENT' ? '/student/roommates' : '/register'} className="lp-tile wide mates">
+              <div className="lp-tile-text">
+                <h3>Share the rent</h3>
+                <p>Find students who want the same city and have a similar budget.</p>
+              </div>
+              <MatesArt />
+            </Link>
           </div>
         </div>
       </section>
 
-      {/* ── STATS BAND ── */}
-      {stats && (<div style={{ background: 'var(--bg-surface)', borderTop: '1px solid var(--border-subtle)', borderBottom: '1px solid var(--border-subtle)' }}>
-        <div className="container py-5">
-          <div className="row g-4">
-            {STATS.map(s => (
-              <div className="col-6 col-md-3" key={s.label}>
-                <CounterStat num={stats[s.key].toLocaleString()} label={s.label} icon={s.icon} color={s.color} />
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>)}
-
-      {/* ── BROWSE PROPERTIES ── */}
-      <div className="container py-5 my-2">
-        <div className="d-flex flex-wrap justify-content-between align-items-end mb-4 gap-3">
-          <div>
-            <span className="section-label">Live Listings</span>
-            <h2 className="section-heading">Browse Properties</h2>
-          </div>
-          <button id="view-all-properties" onClick={() => navigate('/search')} className="btn-rh btn-rh-ghost" style={{ color: 'var(--primary)', fontWeight: 600 }}>
-            View all <i className="bi bi-arrow-right ms-1" />
-          </button>
-        </div>
-
-        {/* Type filter chips */}
-        <div className="d-flex flex-wrap gap-2 mb-5">
-          {TYPES.map(t => (
-            <button
-              key={t.value}
-              id={`type-filter-${t.value || 'all'}`}
-              onClick={() => { if (t.value !== activeType) { setFeaturedLoading(true); setActiveType(t.value) } }}
-              className="btn-rh d-flex align-items-center gap-2"
-              style={{
-                padding: '0.5rem 1.1rem',
-                fontSize: '0.87rem',
-                background: activeType === t.value ? 'linear-gradient(135deg, var(--primary), var(--primary-dark))' : 'var(--bg-surface)',
-                color: activeType === t.value ? 'white' : 'var(--text-sub)',
-                border: `1px solid ${activeType === t.value ? 'transparent' : 'var(--border-light)'}`,
-                boxShadow: activeType === t.value ? '0 4px 12px var(--primary-glow)' : 'none',
-                borderRadius: 'var(--r-pill)',
-              }}
-            >
-              <i className={`bi ${t.icon}`} />{t.label}
-            </button>
-          ))}
-        </div>
-
-        {featuredLoading ? (
-          <div className="row g-4">
-            {[...Array(6)].map((_, i) => (
-              <div className="col-sm-6 col-lg-4" key={i}><PropertyCardSkeleton /></div>
-            ))}
-          </div>
-        ) : featured.length === 0 ? (
-          <div className="text-center py-5">
-            <i className="bi bi-houses d-block mb-3" style={{ fontSize: '3rem', color: 'var(--border-light)' }} />
-            <p style={{ color: 'var(--text-muted)' }}>No properties found for this type. Try another filter.</p>
-          </div>
-        ) : (
-          <div className="row g-4">
-            {featured.map((p, i) => (
-              <div className="col-sm-6 col-lg-4 animate-fade-up" style={{ animationDelay: `${i * 60}ms` }} key={p.id}>
-                <PropertyCard property={p} />
-              </div>
-            ))}
-          </div>
-        )}
-
-        <div className="text-center mt-5">
-          <button id="browse-all-btn" onClick={() => navigate('/search')} className="btn-rh btn-rh-outline" style={{ padding: '0.85rem 2.5rem', fontSize: '0.95rem' }}>
-            <i className="bi bi-grid me-2" />View All Properties
-          </button>
-        </div>
-      </div>
-
-      {/* ── RECOMMENDED (logged-in students) ── */}
-      {user?.role === 'STUDENT' && recommended.length > 0 && (
-        <div style={{ background: 'var(--bg-surface)', borderTop: '1px solid var(--border-subtle)', borderBottom: '1px solid var(--border-subtle)' }}>
-          <div className="container py-5">
-            <div className="text-center mb-5">
-              <span className="section-label">Personalised For You</span>
-              <h2 className="section-heading">Recommended Listings</h2>
+      {(!user || landlord) && (
+        <section className="lp-section lp-landlord">
+          <div className="container">
+            <div>
+              <h2>Have a room to rent out?</h2>
+              <p>Add photos, rooms and a 360° tour. You approve every booking and see each month&apos;s rent as it comes in.</p>
             </div>
-            <div className="row g-4">
-              {recommended.slice(0, 3).map(p => (
-                <div className="col-sm-6 col-lg-4" key={p.id}><PropertyCard property={p} /></div>
-              ))}
-            </div>
+            <Link to={landlord ? '/landlord/properties/new' : '/register'} id="hiw-cta">List your property</Link>
           </div>
-        </div>
+        </section>
       )}
-
-      {/* ── HOW IT WORKS ── */}
-      <div className="container py-5 my-3">
-        <div className="text-center mb-5">
-          <span className="section-label">Simple Process</span>
-          <h2 className="section-heading">How RentHub Works</h2>
-          <p style={{ color: 'var(--text-muted)', maxWidth: 480, margin: '0.75rem auto 0', fontSize: '1rem', lineHeight: 1.7 }}>
-            From searching to signing — we've made renting simple, safe, and stress-free.
-          </p>
-        </div>
-        <div className="row g-4 justify-content-center">
-          {HOW_IT_WORKS.map((s, i) => (
-            <div className="col-md-4 animate-fade-up" style={{ animationDelay: `${i * 120}ms` }} key={s.step}>
-              <div style={{ textAlign: 'center', padding: '2rem 1.5rem', background: 'var(--bg-surface)', borderRadius: 'var(--r-xl)', border: '1px solid var(--border-subtle)', height: '100%' }}>
-                <div style={{ position: 'relative', display: 'inline-block', marginBottom: '1.5rem' }}>
-                  <div style={{ width: 80, height: 80, borderRadius: '50%', background: 'var(--primary-light)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto', fontSize: '2rem', color: 'var(--primary)' }}>
-                    <i className={`bi ${s.icon}`} />
-                  </div>
-                  <span style={{ position: 'absolute', top: -4, right: -4, width: 28, height: 28, borderRadius: '50%', background: 'linear-gradient(135deg, var(--primary), var(--accent))', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.7rem', fontWeight: 800, color: 'white', fontFamily: 'Outfit', border: '2px solid var(--bg-main)' }}>
-                    {s.step}
-                  </span>
-                </div>
-                <h4 style={{ fontFamily: 'Outfit', fontWeight: 700, marginBottom: '0.75rem', color: 'var(--text-main)' }}>{s.title}</h4>
-                <p style={{ color: 'var(--text-muted)', fontSize: '0.92rem', lineHeight: 1.7, margin: 0 }}>{s.desc}</p>
-              </div>
-            </div>
-          ))}
-        </div>
-        <div className="text-center mt-5">
-          <button id="hiw-cta" onClick={() => navigate('/register')} className="btn-rh btn-rh-primary" style={{ padding: '0.9rem 2.5rem', fontSize: '1rem' }}>
-            Get Started Free <i className="bi bi-arrow-right ms-2" />
-          </button>
-        </div>
-      </div>
-
-      {/* ── MAP CTA ── */}
-      <div style={{ position: 'relative', overflow: 'hidden', background: 'linear-gradient(135deg, var(--primary-dark) 0%, #0d1b3e 100%)' }}>
-        <div style={{ position: 'absolute', width: 600, height: 600, borderRadius: '50%', background: 'radial-gradient(circle, rgba(6,182,212,0.15) 0%, transparent 70%)', top: '-30%', right: '-10%', filter: 'blur(60px)', pointerEvents: 'none' }} />
-        <div className="container py-5 text-center" style={{ position: 'relative', zIndex: 1 }}>
-          <div style={{ padding: '2rem 0' }}>
-            <span className="section-label" style={{ color: 'rgba(255,255,255,0.5)' }}>Interactive Map</span>
-            <h2 style={{ fontFamily: 'Outfit', fontWeight: 800, fontSize: 'clamp(1.75rem, 4vw, 2.5rem)', color: 'white', marginBottom: '1rem' }}>
-              <i className="bi bi-map-fill me-3" style={{ color: 'var(--accent)' }} />
-              Explore Listings on the Map
-            </h2>
-            <p style={{ color: 'rgba(255,255,255,0.6)', maxWidth: 480, margin: '0 auto 2rem', fontSize: '1rem', lineHeight: 1.7 }}>
-              See available properties plotted across Kathmandu, Pokhara, Lalitpur and beyond.
-            </p>
-            <button id="map-cta-btn" onClick={() => navigate('/search')} className="btn-rh btn-rh-accent" style={{ padding: '0.9rem 2.5rem', fontSize: '1rem' }}>
-              Open Map Search <i className="bi bi-arrow-right ms-2" />
-            </button>
-          </div>
-        </div>
-      </div>
 
       <Footer />
     </div>
