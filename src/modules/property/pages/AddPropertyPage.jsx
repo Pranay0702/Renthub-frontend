@@ -1,251 +1,287 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react'
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { notifySuccess, notifyError } from '@/shared/utils/toast'
-import api, { getFullImageUrl } from '@/api/axios'
+import { errorMessage, getFullImageUrl, showFallbackImage } from '@/api/axios'
+import * as propertyService from '@/services/propertyService'
 import PropertyRoomsManager from '@/shared/components/PropertyRoomsManager'
 import RentHubMap from '@/shared/components/RentHubMap'
+import { CITIES, FURNISHING, GENDER_PREFERENCES, PROPERTY_TYPES } from '@/shared/utils/constants'
+import { titleCase } from '@/shared/utils/format'
 
-const TYPES = ['ROOM', 'FLAT', 'APARTMENT', 'HOSTEL']
+const MAX_IMAGES = 20
+const MAX_UPLOAD_MB = 30
+const GEOCODER = 'https://nominatim.openstreetmap.org'
+const EMPTY_FORM = {
+  title: '', description: '', type: 'ROOM',
+  pricePerMonth: '', securityDeposit: '', address: '', city: 'Kathmandu', district: '',
+  bedrooms: '', bathrooms: '', areaSqFt: '',
+  furnishingStatus: 'UNFURNISHED', genderPreference: 'ANY', rules: '',
+}
+
+/** The map service says "Kathmandu Metropolitan City"; listings and search use "Kathmandu". */
+const cityName = (addr, fallback) => {
+  const found = addr.city || addr.town || addr.village
+  return CITIES.find(c => found?.toLowerCase().includes(c.toLowerCase())) || found || fallback
+}
+
+const validate = (form, imageCount) => {
+  const errors = {}
+  if (!form.title.trim()) errors.title = 'Give your listing a title'
+  if (!(Number(form.pricePerMonth) > 0)) errors.pricePerMonth = 'Enter a monthly rent above 0'
+  if (form.securityDeposit !== '' && Number(form.securityDeposit) < 0) errors.securityDeposit = 'The deposit cannot be negative'
+  if (!form.address.trim()) errors.address = 'Enter the street address'
+  if (!form.city.trim()) errors.city = 'Enter the city'
+  if (!form.district.trim()) errors.district = 'Enter the area or district'
+  if (!(Number(form.bedrooms) >= 1)) errors.bedrooms = 'Enter at least 1'
+  if (form.bathrooms !== '' && Number(form.bathrooms) < 1) errors.bathrooms = 'Enter at least 1, or leave this empty'
+  if (form.areaSqFt !== '' && Number(form.areaSqFt) < 1) errors.areaSqFt = 'Enter at least 1, or leave this empty'
+  if (imageCount === 0) errors.images = 'Add at least one photo'
+  if (imageCount > MAX_IMAGES) errors.images = `A listing can have at most ${MAX_IMAGES} photos`
+  return errors
+}
+
+const numberOrNull = (v) => (v === '' ? null : Number(v))
+
+/** Object URLs for files the user picked but has not uploaded yet. */
+const usePreviews = (files) => {
+  const urls = useMemo(() => files.map(f => URL.createObjectURL(f)), [files])
+  useEffect(() => () => urls.forEach(u => URL.revokeObjectURL(u)), [urls])
+  return urls
+}
+
+function FieldError({ message }) {
+  return message ? <div className="text-danger small mt-1" role="alert"><i className="bi bi-exclamation-circle me-1" />{message}</div> : null
+}
+
+function Thumb({ src, label, onRemove, onCover, isCover }) {
+  return (
+    <div className="position-relative shadow-sm" style={{ width: 120, height: 100, borderRadius: 'var(--radius-md)', overflow: 'hidden' }}>
+      <img src={src} alt={label} className="w-100 h-100 object-fit-cover" onError={showFallbackImage} />
+      <button type="button" onClick={onRemove} aria-label={`Remove ${label}`} title="Remove"
+        className="btn btn-danger btn-sm position-absolute top-0 end-0 m-1 rounded-circle p-0" style={{ width: 24, height: 24, lineHeight: 1 }}>
+        <i className="bi bi-x" />
+      </button>
+      {isCover && <span className="badge bg-primary position-absolute bottom-0 start-0 m-1">Cover</span>}
+      {onCover && !isCover && (
+        <button type="button" onClick={onCover} className="btn btn-light btn-sm position-absolute bottom-0 start-0 m-1 py-0 px-2" style={{ fontSize: '0.7rem' }}>
+          Make cover
+        </button>
+      )}
+    </div>
+  )
+}
 
 export default function AddPropertyPage() {
   const { id } = useParams()
   const isEdit = Boolean(id)
   const navigate = useNavigate()
+
   const [loading, setLoading] = useState(isEdit)
   const [saving, setSaving] = useState(false)
-  const [existingImages, setExistingImages] = useState([])
+  const [form, setForm] = useState(EMPTY_FORM)
+  const [submitted, setSubmitted] = useState(false)
+  const [media, setMedia] = useState({ images: [], tours: [], videos: [] }) // already on the server
   const [images, setImages] = useState([])
-  const [image360, setImage360] = useState(null)
+  const [tours, setTours] = useState([])
+  const [video, setVideo] = useState(null)
   const [roomCount, setRoomCount] = useState(0)
-  const [imagePreviews, setImagePreviews] = useState([])
-  const [image360Preview, setImage360Preview] = useState(null)
   const [amenityList, setAmenityList] = useState([])
   const [amenityIds, setAmenityIds] = useState([])
   const [location, setLocation] = useState({ lat: 27.7172, lng: 85.3240 })
+  const imagePreviews = usePreviews(images)
+  const tourPreviews = usePreviews(tours)
 
-  const [form, setForm] = useState({
-    title: '', description: '', type: 'ROOM',
-    pricePerMonth: '', address: '', city: 'Kathmandu', district: '',
-    bedrooms: '', bathrooms: '', areaSqFt: '',
+  const errors = submitted ? validate(form, media.images.length + images.length) : {}
+  const invalid = (name) => (errors[name] ? 'is-invalid' : '')
+
+  useEffect(() => { propertyService.getAmenities().then(setAmenityList).catch(() => {}) }, [])
+
+  const showMedia = (p) => setMedia({
+    images: (p.images || []).filter(i => !i.is360),
+    tours: p.tours360 || [],
+    videos: p.videos || [],
   })
 
   useEffect(() => {
-    api.get('/amenities').then(res => setAmenityList(res.data.data || [])).catch(() => {})
-  }, [])
-
-  useEffect(() => {
     if (!isEdit) return
-    api.get(`/properties/${id}`)
-      .then(res => {
-        const p = res.data.data
+    propertyService.getProperty(id)
+      .then(p => {
         setForm({
           title: p.title || '',
           description: p.description || '',
-          type: p.propertyType || p.type || 'ROOM',
-          pricePerMonth: p.pricePerMonth || '',
-          address: p.address || p.fullAddress || '',
-          city: p.city || 'Kathmandu',
-          district: p.district || p.area || '',
-          bedrooms: p.bedrooms ?? p.totalRoomCount ?? '',
-          bathrooms: p.bathrooms ?? p.bathroomCount ?? '',
-          areaSqFt: p.areaSqFt || '',
+          type: p.propertyType || 'ROOM',
+          pricePerMonth: p.pricePerMonth ?? '',
+          securityDeposit: p.securityDeposit ?? '',
+          address: p.address || '',
+          city: p.city || '',
+          district: p.district || '',
+          bedrooms: p.bedrooms ?? '',
+          bathrooms: p.bathrooms ?? '',
+          areaSqFt: p.areaSqFt ?? '',
+          furnishingStatus: p.furnishingStatus || 'UNFURNISHED',
+          genderPreference: p.genderPreference || 'ANY',
+          rules: p.rules || '',
         })
-        if (p.latitude && p.longitude) setLocation({ lat: p.latitude, lng: p.longitude })
-        setExistingImages(p.images || [])
+        setAmenityIds(p.amenityIds || [])
+        if (p.latitude != null && p.longitude != null) setLocation({ lat: Number(p.latitude), lng: Number(p.longitude) })
+        showMedia(p)
       })
-      .catch(() => { notifyError('Property not found'); navigate('/landlord/dashboard') })
+      .catch(err => { notifyError(errorMessage(err, 'Property not found')); navigate('/landlord/dashboard') })
       .finally(() => setLoading(false))
   }, [id, isEdit, navigate])
 
-  const refreshRoomCount = useCallback(() => {
-    if (!isEdit || !id) return
-    api.get(`/landlord/properties/${id}/rooms`)
-      .then(res => setRoomCount((res.data.data || []).length))
-      .catch(() => {})
-  }, [id, isEdit])
-
-  useEffect(() => { refreshRoomCount() }, [refreshRoomCount])
-
-  // Geocoding suggestions
-  const [suggestions, setSuggestions] = useState([])
-  const [showSuggestions, setShowSuggestions] = useState(false)
-  const suggestionRef = useRef(null)
-
-  useEffect(() => {
-    const handleClickOutside = (e) => {
-      if (suggestionRef.current && !suggestionRef.current.contains(e.target)) {
-        setShowSuggestions(false)
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
-  }, [])
-
-  useEffect(() => {
-    const previews = images.map(img => URL.createObjectURL(img))
-    setImagePreviews(previews)
-    return () => previews.forEach(url => URL.revokeObjectURL(url))
-  }, [images])
-
-  useEffect(() => {
-    if (image360) {
-      const url = URL.createObjectURL(image360)
-      setImage360Preview(url)
-      return () => URL.revokeObjectURL(url)
-    }
-    setImage360Preview(null)
-  }, [image360])
+  const handleRoomsChange = useCallback((count) => setRoomCount(count), [])
 
   const handleChange = e => setForm(p => ({ ...p, [e.target.name]: e.target.value }))
 
-  const handleImageChange = (e) => {
-    if (e.target.files) {
-      setImages(prev => [...prev, ...Array.from(e.target.files)])
-    }
+  const pickFiles = (kind, add) => (e) => {
+    const files = Array.from(e.target.files || [])
+    e.target.value = '' // so the same file can be picked again after removing it
+    const usable = files.filter(f => f.type.startsWith(`${kind}/`) && f.size <= MAX_UPLOAD_MB * 1024 * 1024)
+    if (usable.length < files.length) notifyError(`Choose ${kind} files of up to ${MAX_UPLOAD_MB} MB`)
+    if (usable.length) add(usable)
   }
 
-  const handleImage360Change = (e) => {
-    if (e.target.files && e.target.files[0]) {
-      setImage360(e.target.files[0])
-    }
-  }
+  const without = (index) => (list) => list.filter((_, i) => i !== index)
 
-  const removeImage = (index) => {
-    setImages(prev => prev.filter((_, i) => i !== index))
-  }
-
-  const removeImage360 = () => setImage360(null)
-
-  const deleteExistingImage = async (imageId) => {
-    if (!window.confirm('Delete this image?')) return
+  const removeSaved = async (kind, itemId, request) => {
+    if (!window.confirm('Delete this file from your listing?')) return
     try {
-      await api.delete(`/landlord/properties/${id}/images/${imageId}`)
-      setExistingImages(prev => prev.filter(img => img.id !== imageId))
-      notifySuccess('Image removed')
+      await request(id, itemId)
+      setMedia(prev => ({ ...prev, [kind]: prev[kind].filter(m => m.id !== itemId) }))
     } catch (err) {
-      notifyError(err.response?.data?.message || 'Failed to delete image')
+      notifyError(errorMessage(err, 'Could not delete this file'))
     }
   }
 
-  // Forward Geocoding (Typing address)
-  const handleAddressType = async (e) => {
+  const makeCover = async (imageId) => {
+    try {
+      await propertyService.setCoverImage(id, imageId)
+      setMedia(prev => ({ ...prev, images: prev.images.map(i => ({ ...i, cover: i.id === imageId, primary: i.id === imageId })) }))
+      notifySuccess('Cover photo changed')
+    } catch (err) {
+      notifyError(errorMessage(err, 'Could not change the cover photo'))
+    }
+  }
+
+  // ── Address suggestions ─────────────────────────────────────────
+  const [suggestions, setSuggestions] = useState([])
+  const [showSuggestions, setShowSuggestions] = useState(false)
+  const suggestionRef = useRef(null)
+  const searchTimer = useRef(null)
+
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (suggestionRef.current && !suggestionRef.current.contains(e.target)) setShowSuggestions(false)
+    }
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside)
+      clearTimeout(searchTimer.current)
+    }
+  }, [])
+
+  const handleAddressType = (e) => {
     const query = e.target.value
     setForm(p => ({ ...p, address: query }))
-
-    if (query.length > 3) {
-      try {
-        const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query + ', Nepal')}&addressdetails=1&limit=5`)
-        const data = await res.json()
-        setSuggestions(data)
-        setShowSuggestions(true)
-      } catch (err) {
-        console.error("Geocoding failed", err)
-      }
-    } else {
+    clearTimeout(searchTimer.current)
+    if (query.trim().length < 4) {
       setSuggestions([])
-      setShowSuggestions(false)
+      return
     }
+    // Wait until typing pauses: the free map service allows one request per second
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(`${GEOCODER}/search?format=json&accept-language=en&countrycodes=np&addressdetails=1&limit=5&q=${encodeURIComponent(query)}`)
+        const found = await res.json()
+        if (searchTimer.current !== timer) return // a newer search has started
+        setSuggestions(found)
+        setShowSuggestions(true)
+      } catch { /* suggestions are optional; the address can still be typed by hand */ }
+    }, 1000)
+    searchTimer.current = timer
   }
 
+  const fillAddress = (name, addr) => setForm(prev => ({
+    ...prev,
+    address: name || addr.road || addr.suburb || prev.address,
+    city: cityName(addr, prev.city),
+    district: addr.suburb || addr.neighbourhood || addr.county || addr.state_district || prev.district,
+  }))
+
   const selectSuggestion = (s) => {
-    const lat = parseFloat(s.lat)
-    const lng = parseFloat(s.lon)
-    setLocation({ lat, lng })
-
-    const addr = s.address || {}
-    setForm(prev => ({
-      ...prev,
-      address: s.name || addr.road || addr.suburb || s.display_name.split(',')[0],
-      city: addr.city || addr.town || addr.village || prev.city,
-      district: addr.county || addr.state_district || prev.district
-    }))
-
+    setLocation({ lat: parseFloat(s.lat), lng: parseFloat(s.lon) })
+    fillAddress(s.name || s.display_name.split(',')[0], s.address || {})
     setSuggestions([])
     setShowSuggestions(false)
   }
 
-  // Reverse Geocoding (Clicking map)
   const handleMapClick = async (lat, lng) => {
     setLocation({ lat, lng })
     try {
-      const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&addressdetails=1`)
+      const res = await fetch(`${GEOCODER}/reverse?format=json&accept-language=en&lat=${lat}&lon=${lng}&addressdetails=1`)
       const data = await res.json()
-      if (data && data.address) {
-        const addr = data.address
-        setForm(prev => ({
-          ...prev,
-          address: data.name || addr.road || addr.suburb || prev.address,
-          city: addr.city || addr.town || addr.village || prev.city,
-          district: addr.county || addr.state_district || prev.district
-        }))
-      }
-    } catch (err) {
-      console.error("Reverse geocoding failed", err)
+      if (data?.address) fillAddress(data.name, data.address)
+    } catch { /* the pin is set; the address can still be typed by hand */ }
+  }
+
+  /** Uploads what was picked. Each finished file leaves the queue, so trying again never uploads it twice. */
+  const uploadMedia = async (propertyId) => {
+    if (images.length) {
+      await propertyService.uploadImages(propertyId, images)
+      setImages([])
+    }
+    for (const file of tours) {
+      await propertyService.uploadTour(propertyId, file)
+      setTours(prev => prev.filter(f => f !== file))
+    }
+    if (video) {
+      await propertyService.uploadVideo(propertyId, video)
+      setVideo(null)
     }
   }
 
   const handleSubmit = async (e) => {
     e.preventDefault()
-    if (!form.bedrooms || Number(form.bedrooms) < 1) {
-      notifyError('Number of rooms is required (minimum 1)')
+    setSubmitted(true)
+    if (Object.keys(validate(form, media.images.length + images.length)).length) {
+      notifyError('Please fix the highlighted fields')
       return
     }
-    if (existingImages.length + images.length === 0) {
-      notifyError('Add at least one property photo')
-      return
+
+    const payload = {
+      ...form,
+      title: form.title.trim(),
+      pricePerMonth: Number(form.pricePerMonth),
+      securityDeposit: numberOrNull(form.securityDeposit),
+      bedrooms: Number(form.bedrooms),
+      bathrooms: numberOrNull(form.bathrooms),
+      areaSqFt: numberOrNull(form.areaSqFt),
+      latitude: Number(location.lat.toFixed(6)),
+      longitude: Number(location.lng.toFixed(6)),
+      amenityIds,
     }
 
     setSaving(true)
+    let propertyId = id
     try {
-      const payload = {
-        ...form,
-        pricePerMonth: parseFloat(form.pricePerMonth),
-        bedrooms: parseInt(form.bedrooms, 10),
-        bathrooms: form.bathrooms ? parseInt(form.bathrooms, 10) : null,
-        areaSqFt: form.areaSqFt ? parseInt(form.areaSqFt, 10) : null,
-        latitude: location.lat,
-        longitude: location.lng,
-        amenityIds: amenityIds.length ? amenityIds : undefined,
-      }
-
-      let propertyId = id
-      if (isEdit) {
-        await api.put(`/landlord/properties/${id}`, payload)
-      } else {
-        const res = await api.post('/landlord/properties', payload)
-        propertyId = res.data.data.id
-      }
-
-      if (images.length > 0) {
-        const fd = new FormData()
-        images.forEach(img => fd.append('files', img))
-        await api.post(`/landlord/properties/${propertyId}/images?is360=false`, fd)
-      }
-
-      if (image360) {
-        const fd = new FormData()
-        fd.append('file', image360)
-        await api.post(`/landlord/properties/${propertyId}/tours`, fd)
-      }
-
-      if (!isEdit) {
-        notifySuccess('Listing created. Add rentable rooms below, then save again.')
-        navigate(`/landlord/properties/${propertyId}/edit`, { replace: true })
-        return
-      }
-
-      const roomsRes = await api.get(`/landlord/properties/${propertyId}/rooms`)
-      const count = (roomsRes.data.data || []).length
-      setRoomCount(count)
-      if (count < 1) {
-        notifyError('Add at least one rentable room before saving')
-        return
-      }
-
-      notifySuccess('Listing saved successfully')
-      navigate('/landlord/dashboard')
+      if (isEdit) await propertyService.updateProperty(id, payload)
+      else propertyId = (await propertyService.createProperty(payload)).id
     } catch (err) {
-      notifyError(err.response?.data?.message || `Failed to ${isEdit ? 'update' : 'create'} property`)
+      notifyError(errorMessage(err, 'Could not save the listing'))
+      setSaving(false)
+      return
+    }
+
+    try {
+      await uploadMedia(propertyId)
+      notifySuccess(isEdit ? 'Listing saved' : 'Listing created. If you rent room by room, add the rooms below.')
+      navigate(isEdit ? '/landlord/dashboard' : `/landlord/properties/${propertyId}/edit`, { replace: !isEdit })
+    } catch (err) {
+      notifyError(`The details were saved, but an upload failed: ${errorMessage(err, 'try again')}`)
+      if (isEdit) propertyService.getProperty(id).then(showMedia).catch(() => {})
+      // The listing exists now. Continue on its edit page so a second try does not create it again.
+      else navigate(`/landlord/properties/${propertyId}/edit`, { replace: true })
     } finally {
       setSaving(false)
     }
@@ -272,31 +308,33 @@ export default function AddPropertyPage() {
           </h2>
           <p className="text-muted fs-5">
             {isEdit
-              ? 'Update details, photos, and rentable rooms in one place.'
+              ? 'Update details, photos and rooms in one place.'
               : 'Fill out the details below to publish your listing to students.'}
           </p>
         </div>
 
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={handleSubmit} noValidate>
           {/* Basic info */}
           <div className="section-divider mb-4 fs-5"><i className="bi bi-info-circle me-2 text-primary" />Basic Information</div>
           <div className="row g-4 mb-5">
             <div className="col-12">
               <label className="form-label">Property Title *</label>
-              <input type="text" className="form-control py-3" name="title" value={form.title} onChange={handleChange} required placeholder="e.g. Spacious Sunny Flat near KU" />
+              <input type="text" className={`form-control py-3 ${invalid('title')}`} name="title" value={form.title} onChange={handleChange} required placeholder="e.g. Spacious Sunny Flat near KU" />
+              <FieldError message={errors.title} />
             </div>
             <div className="col-md-6">
               <label className="form-label">Property Type *</label>
               <select className="form-select py-3" name="type" value={form.type} onChange={handleChange} required>
-                {TYPES.map(t => <option key={t} value={t}>{t.charAt(0) + t.slice(1).toLowerCase()}</option>)}
+                {PROPERTY_TYPES.map(t => <option key={t} value={t}>{titleCase(t)}</option>)}
               </select>
             </div>
             <div className="col-md-6">
               <label className="form-label">Monthly Rent (Rs.) *</label>
               <div className="position-relative">
                 <span className="position-absolute fw-bold" style={{ left: 16, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }}>Rs.</span>
-                <input type="number" className="form-control py-3 ps-5" name="pricePerMonth" value={form.pricePerMonth} onChange={handleChange} required min="0" placeholder="15000" />
+                <input type="number" className={`form-control py-3 ps-5 ${invalid('pricePerMonth')}`} name="pricePerMonth" value={form.pricePerMonth} onChange={handleChange} required min="0" placeholder="15000" />
               </div>
+              <FieldError message={errors.pricePerMonth} />
             </div>
             <div className="col-12">
               <label className="form-label">Description</label>
@@ -307,65 +345,52 @@ export default function AddPropertyPage() {
           {/* Media Uploads */}
           <div className="section-divider mb-4 fs-5"><i className="bi bi-images me-2 text-primary" />Media</div>
           <div className="row g-4 mb-5">
-            {existingImages.length > 0 && (
-              <div className="col-12">
-                <label className="form-label">Current images</label>
-                <div className="d-flex gap-2 flex-wrap mt-2">
-                  {existingImages.map((img) => (
-                    <div key={img.id} className="position-relative shadow-sm" style={{ width: 100, height: 100, borderRadius: 'var(--radius-md)', overflow: 'hidden' }}>
-                      <img src={getFullImageUrl(img.imageUrl)} alt="" className="w-100 h-100 object-fit-cover" />
-                      {isEdit && (
-                        <button type="button" onClick={() => deleteExistingImage(img.id)}
-                          className="btn btn-danger btn-sm position-absolute top-0 end-0 m-1 rounded-circle p-0"
-                          style={{ width: 24, height: 24 }}>
-                          <i className="bi bi-trash" />
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
             <div className="col-12">
-              <label className="form-label">{isEdit ? 'Add more images' : 'Photos'} <span className="text-muted fw-normal">(required)</span></label>
-              <input type="file" className="form-control py-2" accept="image/*" multiple onChange={handleImageChange} />
-
-              {imagePreviews.length > 0 && (
+              <label className="form-label" htmlFor="listing-photos">Photos * <span className="text-muted fw-normal">(up to {MAX_IMAGES})</span></label>
+              <input id="listing-photos" type="file" className={`form-control py-2 ${invalid('images')}`} accept="image/jpeg,image/png,image/webp" multiple
+                onChange={pickFiles('image', files => setImages(prev => [...prev, ...files]))} />
+              <FieldError message={errors.images} />
+              {(media.images.length > 0 || images.length > 0) && (
                 <div className="d-flex gap-2 mt-3 flex-wrap">
+                  {media.images.map((img, i) => (
+                    <Thumb key={img.id} src={getFullImageUrl(img.imageUrl)} label={`photo ${i + 1}`} isCover={img.cover || img.primary}
+                      onCover={() => makeCover(img.id)} onRemove={() => removeSaved('images', img.id, propertyService.deleteImage)} />
+                  ))}
                   {imagePreviews.map((src, i) => (
-                    <div key={i} className="position-relative shadow-sm group hover-lift" style={{ width: 100, height: 100, borderRadius: 'var(--radius-md)', overflow: 'hidden' }}>
-                      <img src={src} alt="Preview" className="w-100 h-100 object-fit-cover" />
-                      <button
-                        type="button"
-                        onClick={() => removeImage(i)}
-                        className="btn btn-danger btn-sm position-absolute top-0 end-0 m-1 rounded-circle d-flex align-items-center justify-content-center p-0 opacity-75 hover-opacity-100"
-                        style={{ width: 24, height: 24 }}
-                      >
-                        <i className="bi bi-x" />
-                      </button>
-                    </div>
+                    <Thumb key={src} src={src} label={`new photo ${i + 1}`} onRemove={() => setImages(without(i))} />
                   ))}
                 </div>
               )}
             </div>
 
             <div className="col-12">
-              <label className="form-label">360° Virtual Tour Image <span className="text-muted fw-normal">(Optional, spherical panorama)</span></label>
-              <input type="file" className="form-control py-2" accept="image/*" onChange={handleImage360Change} />
-              {image360Preview && (
-                <div className="mt-3 position-relative shadow-sm border border-primary group hover-lift" style={{ width: 150, height: 100, borderRadius: 'var(--radius-md)', overflow: 'hidden' }}>
-                  <img src={image360Preview} alt="360 Preview" className="w-100 h-100 object-fit-cover" />
-                  <div className="position-absolute bottom-0 w-100 text-center bg-primary text-white" style={{ fontSize: '0.7rem', padding: '2px 0' }}>360° IMAGE</div>
-                  <button
-                    type="button"
-                    onClick={removeImage360}
-                    className="btn btn-danger btn-sm position-absolute top-0 end-0 m-1 rounded-circle d-flex align-items-center justify-content-center p-0 opacity-75 hover-opacity-100"
-                    style={{ width: 24, height: 24 }}
-                  >
-                    <i className="bi bi-x" />
-                  </button>
+              <label className="form-label" htmlFor="listing-tours">360° virtual tour <span className="text-muted fw-normal">(optional panorama photos, one per room)</span></label>
+              <input id="listing-tours" type="file" className="form-control py-2" accept="image/jpeg,image/png,image/webp" multiple
+                onChange={pickFiles('image', files => setTours(prev => [...prev, ...files]))} />
+              {(media.tours.length > 0 || tours.length > 0) && (
+                <div className="d-flex gap-2 mt-3 flex-wrap">
+                  {media.tours.map((t, i) => (
+                    <Thumb key={t.id} src={getFullImageUrl(t.thumbnailUrl || t.tourUrl)} label={`panorama ${i + 1}`} onRemove={() => removeSaved('tours', t.id, propertyService.deleteTour)} />
+                  ))}
+                  {tourPreviews.map((src, i) => (
+                    <Thumb key={src} src={src} label={`new panorama ${i + 1}`} onRemove={() => setTours(without(i))} />
+                  ))}
                 </div>
               )}
+            </div>
+
+            <div className="col-12">
+              <label className="form-label" htmlFor="listing-video">Video <span className="text-muted fw-normal">(optional, up to {MAX_UPLOAD_MB} MB)</span></label>
+              <input id="listing-video" type="file" className="form-control py-2" accept="video/mp4,video/webm" onChange={pickFiles('video', files => setVideo(files[0]))} />
+              {video && (
+                <div className="small mt-2">{video.name} <button type="button" className="btn btn-link btn-sm text-danger" onClick={() => setVideo(null)}>Remove</button></div>
+              )}
+              {media.videos.map(v => (
+                <div key={v.id} className="d-flex align-items-end gap-2 mt-3">
+                  <video src={getFullImageUrl(v.videoUrl)} controls preload="metadata" style={{ width: 240, borderRadius: 'var(--radius-md)' }} />
+                  <button type="button" className="btn btn-outline-danger btn-sm rounded-pill" onClick={() => removeSaved('videos', v.id, propertyService.deleteVideo)}>Delete video</button>
+                </div>
+              ))}
             </div>
           </div>
 
@@ -378,7 +403,7 @@ export default function AddPropertyPage() {
               </label>
               <input
                 type="text"
-                className="form-control py-3"
+                className={`form-control py-3 ${invalid('address')}`}
                 name="address"
                 value={form.address}
                 onChange={handleAddressType}
@@ -387,6 +412,7 @@ export default function AddPropertyPage() {
                 placeholder="e.g. 15 Gairidhara Street, Ward 2"
                 autoComplete="off"
               />
+              <FieldError message={errors.address} />
 
               {/* Autocomplete Dropdown */}
               {showSuggestions && suggestions.length > 0 && (
@@ -410,12 +436,15 @@ export default function AddPropertyPage() {
 
             <div className="col-md-6">
               <label className="form-label">City *</label>
-              <input type="text" className="form-control py-3" name="city" value={form.city} onChange={handleChange} required placeholder="e.g. Kathmandu" />
+              <input type="text" list="nepal-cities" className={`form-control py-3 ${invalid('city')}`} name="city" value={form.city} onChange={handleChange} required placeholder="e.g. Kathmandu" />
+              <datalist id="nepal-cities">{CITIES.map(c => <option key={c} value={c} />)}</datalist>
+              <FieldError message={errors.city} />
             </div>
 
             <div className="col-md-6">
-              <label className="form-label">District *</label>
-              <input type="text" className="form-control py-3" name="district" value={form.district} onChange={handleChange} required placeholder="e.g. Kathmandu" />
+              <label className="form-label">Area or district *</label>
+              <input type="text" className={`form-control py-3 ${invalid('district')}`} name="district" value={form.district} onChange={handleChange} required placeholder="e.g. Kathmandu" />
+              <FieldError message={errors.district} />
             </div>
 
             <div className="col-12 mt-4">
@@ -440,16 +469,40 @@ export default function AddPropertyPage() {
           <div className="section-divider mb-4 fs-5"><i className="bi bi-house-gear me-2 text-primary" />Property Specs</div>
           <div className="row g-4 mb-5">
             <div className="col-md-4">
-              <label className="form-label">Number of rooms *</label>
-              <input type="number" className="form-control py-3" name="bedrooms" value={form.bedrooms} onChange={handleChange} min="1" required placeholder="e.g. 2" />
+              <label className="form-label">Bedrooms *</label>
+              <input type="number" className={`form-control py-3 ${invalid('bedrooms')}`} name="bedrooms" value={form.bedrooms} onChange={handleChange} min="1" required placeholder="e.g. 2" />
+              <FieldError message={errors.bedrooms} />
             </div>
             <div className="col-md-4">
               <label className="form-label">Bathrooms</label>
-              <input type="number" className="form-control py-3" name="bathrooms" value={form.bathrooms} onChange={handleChange} min="0" placeholder="e.g. 1" />
+              <input type="number" className={`form-control py-3 ${invalid('bathrooms')}`} name="bathrooms" value={form.bathrooms} onChange={handleChange} min="1" placeholder="e.g. 1" />
+              <FieldError message={errors.bathrooms} />
             </div>
             <div className="col-md-4">
               <label className="form-label">Area (sq. ft.)</label>
-              <input type="number" className="form-control py-3" name="areaSqFt" value={form.areaSqFt} onChange={handleChange} min="0" placeholder="e.g. 600" />
+              <input type="number" className={`form-control py-3 ${invalid('areaSqFt')}`} name="areaSqFt" value={form.areaSqFt} onChange={handleChange} min="1" placeholder="e.g. 600" />
+              <FieldError message={errors.areaSqFt} />
+            </div>
+            <div className="col-md-4">
+              <label className="form-label" htmlFor="listing-furnishing">Furnishing</label>
+              <select id="listing-furnishing" className="form-select py-3" name="furnishingStatus" value={form.furnishingStatus} onChange={handleChange}>
+                {FURNISHING.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </div>
+            <div className="col-md-4">
+              <label className="form-label" htmlFor="listing-gender">Who can rent</label>
+              <select id="listing-gender" className="form-select py-3" name="genderPreference" value={form.genderPreference} onChange={handleChange}>
+                {GENDER_PREFERENCES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </div>
+            <div className="col-md-4">
+              <label className="form-label" htmlFor="listing-deposit">Security deposit (Rs.)</label>
+              <input id="listing-deposit" type="number" min="0" className={`form-control py-3 ${invalid('securityDeposit')}`} name="securityDeposit" value={form.securityDeposit} onChange={handleChange} placeholder="Optional" />
+              <FieldError message={errors.securityDeposit} />
+            </div>
+            <div className="col-12">
+              <label className="form-label" htmlFor="listing-rules">House rules</label>
+              <textarea id="listing-rules" className="form-control" name="rules" rows={3} value={form.rules} onChange={handleChange} placeholder="e.g. No smoking. Gate closes at 10 pm." />
             </div>
             <div className="col-12">
               <label className="form-label">Amenities</label>
@@ -467,9 +520,9 @@ export default function AddPropertyPage() {
 
           {isEdit && (
             <>
-              <div className="section-divider mb-4 fs-5"><i className="bi bi-door-open me-2 text-primary" />Rentable rooms ({roomCount}) *</div>
+              <div className="section-divider mb-4 fs-5"><i className="bi bi-door-open me-2 text-primary" />Rooms for rent ({roomCount})</div>
               <div className="mb-5 p-4 rounded-4 border" style={{ background: 'var(--bg-elevated)' }}>
-                <PropertyRoomsManager propertyId={id} onRoomsChange={refreshRoomCount} />
+                <PropertyRoomsManager propertyId={id} onRoomsChange={handleRoomsChange} />
               </div>
             </>
           )}

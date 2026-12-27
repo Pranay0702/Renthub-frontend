@@ -1,9 +1,22 @@
 import React from 'react'
-import { Link } from 'react-router-dom'
-import { getFullImageUrl } from '@/api/axios'
+import { addressLine } from '@/shared/utils/format'
+import { Link, useNavigate } from 'react-router-dom'
+import { getFullImageUrl, showFallbackImage } from '@/api/axios'
+import { useAuth } from '@/modules/auth/context/AuthContext'
+import { useFavorites } from '@/modules/favorites/FavoritesContext'
 import { getListingStatusLabel, getListingStatusStyle } from '@/shared/utils/listingStatus'
 
 export default function PropertyCard({ property }) {
+  const { user } = useAuth()
+  const { isSaved, toggle, canSave } = useFavorites()
+  const navigate = useNavigate()
+  const saved = isSaved(property.id)
+
+  const handleHeart = (e) => {
+    e.preventDefault() // the whole card is a link
+    if (user) toggle(property.id)
+    else navigate('/login')
+  }
   const primaryImage   = property.images?.find(i => i.isPrimary || i.primary || i.cover) || property.images?.[0]
   const has360         = property.tours360?.length > 0 || property.images?.some(i => i.is360)
   const isVerified     = property.landlordVerified === true
@@ -16,7 +29,7 @@ export default function PropertyCard({ property }) {
           src={getFullImageUrl(primaryImage?.imageUrl)}
           alt={property.title}
           className="property-card-img"
-          onError={e => { e.target.src = 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?w=600&q=60' }}
+          onError={showFallbackImage}
           loading="lazy"
         />
         <span className="badge-type">{(property.propertyType || property.type)?.toLowerCase().replace(/\b\w/g, c => c.toUpperCase())}</span>
@@ -24,6 +37,13 @@ export default function PropertyCard({ property }) {
           <span className="badge-360">
             <i className="bi bi-badge-vr" />360°
           </span>
+        )}
+        {canSave && (
+          <button type="button" onClick={handleHeart} aria-pressed={saved} aria-label={saved ? 'Remove from favorites' : 'Save to favorites'}
+            className="btn btn-light rounded-circle shadow-sm position-absolute d-flex align-items-center justify-content-center p-0"
+            style={{ right: '0.9rem', bottom: '0.9rem', width: 38, height: 38, zIndex: 10 }}>
+            <i className={`bi ${saved ? 'bi-heart-fill text-danger' : 'bi-heart'}`} />
+          </button>
         )}
         {isVerified && (
           <span style={{ position: 'absolute', bottom: '0.9rem', left: '0.9rem', zIndex: 10 }}>
@@ -36,11 +56,14 @@ export default function PropertyCard({ property }) {
 
       <div className="property-card-body">
         <div className="property-card-title" title={property.title}>{property.title}</div>
+        {property.recommendationReason && (
+          <div className="small fw-semibold mb-2" style={{ color: 'var(--primary)' }}><i className="bi bi-stars me-1" />{property.recommendationReason}</div>
+        )}
 
         <div className="d-flex align-items-center gap-2 mb-3" style={{ color: 'var(--text-muted)', fontSize: '0.82rem' }}>
           <i className="bi bi-geo-alt-fill" style={{ color: 'var(--primary)', flexShrink: 0 }} />
           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {property.address || property.area}, {property.city}
+            {addressLine(property.address || property.area, property.city)}
           </span>
         </div>
 

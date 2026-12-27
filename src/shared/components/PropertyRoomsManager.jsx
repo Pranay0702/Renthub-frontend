@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react'
-import api from '@/api/axios'
+import { errorMessage } from '@/api/axios'
+import { addRoom as createRoom, deleteRoom, getRooms } from '@/services/propertyService'
 import { notifySuccess, notifyError } from '@/shared/utils/toast'
 
 export default function PropertyRoomsManager({ propertyId, onRoomsChange }) {
@@ -9,9 +10,8 @@ export default function PropertyRoomsManager({ propertyId, onRoomsChange }) {
 
   const load = useCallback(() => {
     if (!propertyId) return
-    api.get(`/landlord/properties/${propertyId}/rooms`)
-      .then(res => {
-        const list = res.data.data || []
+    getRooms(propertyId)
+      .then(list => {
         setRooms(list)
         onRoomsChange?.(list.length)
       })
@@ -21,11 +21,11 @@ export default function PropertyRoomsManager({ propertyId, onRoomsChange }) {
 
   useEffect(() => { load() }, [load])
 
-  const addRoom = async (e) => {
-    e.preventDefault()
+  // Not a <form>: this sits inside the listing form, and HTML does not allow one form inside another
+  const addRoom = async () => {
     if (!form.roomLabel.trim()) return notifyError('Room label is required')
     try {
-      await api.post(`/landlord/properties/${propertyId}/rooms`, {
+      await createRoom(propertyId, {
         roomLabel: form.roomLabel.trim(),
         roomNumber: form.roomNumber || null,
         rentAmount: form.rentAmount ? Number(form.rentAmount) : null,
@@ -34,18 +34,18 @@ export default function PropertyRoomsManager({ propertyId, onRoomsChange }) {
       setForm({ roomLabel: '', roomNumber: '', rentAmount: '' })
       load()
     } catch (err) {
-      notifyError(err.response?.data?.message || 'Failed to add room')
+      notifyError(errorMessage(err, 'Failed to add room'))
     }
   }
 
   const removeRoom = async (roomId) => {
     if (!window.confirm('Remove this room?')) return
     try {
-      await api.delete(`/landlord/properties/${propertyId}/rooms/${roomId}`)
+      await deleteRoom(propertyId, roomId)
       notifySuccess('Room removed')
       load()
     } catch (err) {
-      notifyError(err.response?.data?.message || 'Cannot remove room')
+      notifyError(errorMessage(err, 'Cannot remove room'))
     }
   }
 
@@ -54,9 +54,9 @@ export default function PropertyRoomsManager({ propertyId, onRoomsChange }) {
   return (
     <div>
       <p className="text-muted small mb-3">
-        Add each rentable room in this listing. At least one room is required before you can save.
+        Renting room by room? Add each room here so students can pick one. Leave this empty to rent out the whole place.
       </p>
-      <form onSubmit={addRoom} className="row g-2 mb-4">
+      <div className="row g-2 mb-4" onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addRoom() } }}>
         <div className="col-md-4">
           <input className="form-control" placeholder="Room label (e.g. Room A)" value={form.roomLabel}
             onChange={e => setForm(f => ({ ...f, roomLabel: e.target.value }))} />
@@ -66,15 +66,15 @@ export default function PropertyRoomsManager({ propertyId, onRoomsChange }) {
             onChange={e => setForm(f => ({ ...f, roomNumber: e.target.value }))} />
         </div>
         <div className="col-md-3">
-          <input type="number" className="form-control" placeholder="Rent (optional)" value={form.rentAmount}
+          <input type="number" min="1" className="form-control" placeholder="Rent (optional)" value={form.rentAmount}
             onChange={e => setForm(f => ({ ...f, rentAmount: e.target.value }))} />
         </div>
         <div className="col-md-2">
-          <button type="submit" className="btn btn-primary w-100 rounded-pill">Add</button>
+          <button type="button" onClick={addRoom} className="btn btn-primary w-100 rounded-pill">Add</button>
         </div>
-      </form>
+      </div>
       {rooms.length === 0 ? (
-        <p className="text-muted small">No rooms yet. Add at least one room.</p>
+        <p className="text-muted small">No separate rooms. Students book the whole place.</p>
       ) : (
         <div className="d-flex flex-column gap-2">
           {rooms.map(r => (

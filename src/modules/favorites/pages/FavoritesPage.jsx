@@ -1,29 +1,26 @@
 import React, { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
-import api from '@/api/axios'
-import { notifySuccess, notifyError, notifyInfo } from '@/shared/utils/toast'
+import { errorMessage, NO_IMAGE, showFallbackImage } from '@/api/axios'
+import { getFavorites } from '@/services/favoriteService'
+import { useFavorites } from '../FavoritesContext'
+import { notifyError } from '@/shared/utils/toast'
 import { mapFavorite } from '@/shared/utils/favorites'
 
 export default function FavoritesPage() {
   const [favorites, setFavorites] = useState([])
   const [loading, setLoading] = useState(true)
+  const { toggle } = useFavorites()
 
   useEffect(() => {
-    api.get('/favorites')
-      .then(res => setFavorites((res.data.data || []).map(mapFavorite).filter(Boolean)))
-      .catch(() => notifyError('Could not load saved properties'))
+    getFavorites()
+      .then(list => setFavorites(list.map(mapFavorite).filter(Boolean)))
+      .catch(err => notifyError(errorMessage(err, 'Could not load saved properties')))
       .finally(() => setLoading(false))
   }, [])
 
   const remove = async (propertyId) => {
-    if (!window.confirm("Are you sure you want to remove this property from your favorites?")) return;
-    
-    try {
-      await api.post(`/favorites/${propertyId}`)
+    if (await toggle(propertyId) === false) {
       setFavorites(f => f.filter(fav => fav.propertyId !== propertyId))
-      notifySuccess('Removed from favorites')
-    } catch (err) {
-      notifyError('Failed to remove from favorites')
     }
   }
 
@@ -34,7 +31,7 @@ export default function FavoritesPage() {
       <div className="d-flex justify-content-between align-items-center mb-4">
         <h3 className="fw-bold mb-0" style={{ color: 'var(--secondary)' }}>Saved Properties</h3>
         <span className="badge bg-primary-subtle text-primary rounded-pill px-3 py-2">
-          {favorites.length} {favorites.length === 1 ? 'Saved' : 'Saved'}
+          {favorites.length} saved
         </span>
       </div>
 
@@ -55,7 +52,8 @@ export default function FavoritesPage() {
             <div key={f.id} className="col-md-6 col-lg-4 animate-fade-up">
               <div className="property-card h-100 position-relative">
                 <div className="position-relative">
-                  <img src={f.primaryImageUrl || 'https://placehold.co/400x250?text=No+Image'}
+                  <img src={f.primaryImageUrl || NO_IMAGE}
+                    onError={showFallbackImage}
                     className="property-card-img" 
                     loading="lazy"
                     alt={f.propertyTitle} />
@@ -66,6 +64,7 @@ export default function FavoritesPage() {
                     className="position-absolute btn btn-light border-0 shadow-sm rounded-circle d-flex align-items-center justify-content-center"
                     style={{ top: 12, right: 12, width: 36, height: 36, zIndex: 2 }}
                     title="Remove from favorites"
+                    aria-label="Remove from favorites"
                   >
                     <i className="bi bi-heart-fill text-danger" />
                   </button>
@@ -86,7 +85,7 @@ export default function FavoritesPage() {
                       <span className="property-card-price fs-5 fw-bold">Rs. {Number(f.pricePerMonth).toLocaleString()}</span>
                       <span className="text-muted small">/month</span>
                     </div>
-                    <Link to={`/properties/${f.propertyId}`} className="btn-rh btn-rh-outline-primary px-4 py-2 rounded-pill">
+                    <Link to={`/properties/${f.propertyId}`} className="btn-rh btn-rh-outline px-4 py-2 rounded-pill">
                       View Details
                     </Link>
                   </div>
