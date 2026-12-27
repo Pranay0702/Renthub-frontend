@@ -44,7 +44,7 @@ const FEATURES = [
     iconColor: 'var(--success)',
     iconBg: 'var(--success-light)',
     title: 'Secure Payments',
-    desc: 'Pay rent safely via Khalti or eSewa. Digital receipts, payment history, and zero cash handling required.',
+    desc: "Pay rent with eSewa, or in cash with your landlord's confirmation. Every payment is kept in your history.",
   },
 ]
 

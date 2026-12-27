@@ -1,11 +1,14 @@
-import React, { useState, useEffect, useMemo } from 'react'
-import { useNavigate } from 'react-router-dom'
+import React, { useState, useEffect, useMemo, useCallback } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import { notifySuccess, notifyError, notifyInfo } from '@/shared/utils/toast'
 import {
   PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend
 } from 'recharts'
-import api from '@/api/axios'
+import { errorMessage } from '@/api/axios'
+import * as adminService from '@/services/adminService'
 import { useAuth } from '@/modules/auth/context/AuthContext'
+import { getListingStatusLabel } from '@/shared/utils/listingStatus'
+import { titleCase } from '@/shared/utils/format'
 import ConfirmDialog from '@/shared/components/ConfirmDialog'
 
 export default function AdminDashboard() {
@@ -53,117 +56,90 @@ export default function AdminDashboard() {
     ]
   }, [stats, verifications.length])
 
-  // Fetch Stats
-  const fetchStats = async () => {
-    try {
-      const res = await api.get('/admin/stats')
-      setStats(res.data.data)
-    } catch (err) {
-      notifyError('Failed to load stats')
-    }
-  }
+  const guard = useCallback((promise, what) =>
+    promise.catch(err => notifyError(errorMessage(err, `Failed to load ${what}`))), [])
 
-  // Fetch Users
-  const fetchUsers = async (page = 0) => {
-    try {
-      const res = await api.get('/admin/users', { params: { page, size: 10 } })
-      setUsers(res.data.data.content || [])
-      setUserTotalPages(res.data.data.totalPages || 1)
-      setUserPage(page)
-    } catch (err) {
-      notifyError('Failed to load users')
-    }
-  }
+  const fetchStats = useCallback(() => guard(adminService.getStats().then(setStats), 'stats'), [guard])
+  const fetchReports = useCallback(() => guard(adminService.getReports().then(setReports), 'reports'), [guard])
+  const fetchVerifications = useCallback(() =>
+    guard(adminService.getVerificationRequests().then(setVerifications), 'verification requests'), [guard])
 
-  // Fetch Properties
-  const fetchProperties = async (page = 0) => {
-    try {
-      const res = await api.get('/admin/properties', { params: { page, size: 10 } })
-      setProperties(res.data.data.content || [])
-      setPropertyTotalPages(res.data.data.totalPages || 1)
-      setPropertyPage(page)
-    } catch (err) {
-      notifyError('Failed to load properties')
-    }
-  }
+  const fetchUsers = useCallback((page = 0) => guard(adminService.getUsers(page).then(result => {
+    setUsers(result.items)
+    setUserTotalPages(result.totalPages)
+    setUserPage(page)
+  }), 'users'), [guard])
 
-  // Fetch Reports
-  const fetchReports = async () => {
-    try {
-      const res = await api.get('/admin/reports')
-      setReports(res.data.data || [])
-    } catch (err) {
-      notifyError('Failed to load reports')
-    }
-  }
+  const fetchProperties = useCallback((page = 0) => guard(adminService.getProperties(page).then(result => {
+    setProperties(result.items)
+    setPropertyTotalPages(result.totalPages)
+    setPropertyPage(page)
+  }), 'properties'), [guard])
 
-  const fetchBookings = async (page = 0) => {
-    try {
-      const res = await api.get('/admin/bookings', { params: { page, size: 15 } })
-      setBookings(res.data.data.content || [])
-      setBookingTotalPages(res.data.data.totalPages || 1)
-      setBookingPage(page)
-    } catch (err) {
-      notifyError('Failed to load bookings')
-    }
-  }
+  const fetchBookings = useCallback((page = 0) => guard(adminService.getBookings(page).then(result => {
+    setBookings(result.items)
+    setBookingTotalPages(result.totalPages)
+    setBookingPage(page)
+  }), 'bookings'), [guard])
 
-  // Fetch Pending Landlords for Verification
-  const fetchVerifications = async () => {
-    try {
-      const res = await api.get('/admin/verification-requests')
-      setVerifications(res.data.data || [])
-    } catch (err) {
-      notifyError('Failed to load verification requests')
-    }
-  }
-
-  // Initial load
   useEffect(() => {
-    const loadAll = async () => {
-      setLoading(true)
-      await fetchStats()
-      await fetchVerifications()
-      await fetchUsers(0)
-      await fetchProperties(0)
-      await fetchReports()
-      await fetchBookings(0)
-      setLoading(false)
+    Promise.all([fetchStats(), fetchVerifications(), fetchUsers(), fetchProperties(), fetchReports(), fetchBookings()])
+      .finally(() => setLoading(false))
+  }, [fetchStats, fetchVerifications, fetchUsers, fetchProperties, fetchReports, fetchBookings])
+
+  // The tab is opened before the download, because browsers block tabs opened after a wait
+  const openDocument = async (request) => {
+    const tab = window.open('', '_blank')
+    try {
+      const url = URL.createObjectURL(await adminService.getVerificationDocument(request.documentUrl))
+      if (tab) tab.location = url
+      else window.location.assign(url)
+      setTimeout(() => URL.revokeObjectURL(url), 60000)
+    } catch (err) {
+      tab?.close()
+      notifyError(errorMessage(err, 'Could not open this document'))
     }
-    loadAll()
-  }, [])
+  }
 
   const runConfirmAction = async () => {
     if (!confirm) return
-    const { type, id, status, targetUser } = confirm
+    const { type, id, status } = confirm
+    const note = rejectNote.trim() || undefined
     setProcessingId(id)
     try {
       if (type === 'VERIFY_LANDLORD') {
-        await api.patch(`/admin/users/${id}/verify`)
-        notifySuccess('Landlord verified')
+        await adminService.approveVerification(id)
+        notifySuccess('Account verified')
+        fetchUsers(userPage)
         fetchVerifications()
       } else if (type === 'REJECT_LANDLORD') {
-        await api.patch(`/admin/users/${id}/reject`)
-        notifyInfo('Verification rejected — landlord notified')
+        await adminService.rejectVerification(id, note)
+        notifyInfo('Verification rejected. The user has been notified.')
+        fetchUsers(userPage)
         fetchVerifications()
       } else if (type === 'TOGGLE_USER') {
-        const res = await api.patch(`/admin/users/${id}/toggle-active`)
-        notifySuccess(res.data.data.active ? 'Account activated' : 'Account suspended')
+        const updated = await adminService.toggleUserActive(id)
+        notifySuccess(updated.active ? 'Account activated' : 'Account suspended')
         fetchUsers(userPage)
       } else if (type === 'REJECT_PROPERTY') {
-        await api.patch(`/admin/properties/${id}/reject`, { note: rejectNote.trim() || undefined })
-        notifyInfo('Listing rejected — landlord notified')
+        await adminService.rejectProperty(id, note)
+        notifyInfo('Listing rejected. The landlord has been notified.')
         fetchProperties(propertyPage)
-        setRejectNote('')
+      } else if (type === 'RESTORE_PROPERTY') {
+        await adminService.restoreProperty(id)
+        notifySuccess('Listing is visible again')
+        fetchProperties(propertyPage)
       } else if (type === 'REPORT_STATUS') {
-        await api.patch(`/admin/reports/${id}`, null, { params: { status } })
-        notifySuccess(`Report ${status === 'APPROVED' ? 'approved' : 'rejected'}`)
+        await adminService.resolveReport(id, status)
+        notifySuccess(status === 'APPROVED' ? 'Report upheld. The listing is hidden.' : 'Report dismissed')
         fetchReports()
+        fetchProperties(propertyPage)
       }
       fetchStats()
       setConfirm(null)
+      setRejectNote('')
     } catch (err) {
-      notifyError(err.response?.data?.message || 'Action failed')
+      notifyError(errorMessage(err, 'Action failed'))
     } finally {
       setProcessingId(null)
     }
@@ -174,20 +150,23 @@ export default function AdminDashboard() {
   const openVerifyLandlord = (u) => setConfirm({
     type: 'VERIFY_LANDLORD',
     id: landlordUserId(u),
-    title: 'Approve landlord verification?',
+    title: 'Approve verification?',
     message: `Confirm verification for ${u.fullName}. They will receive a RentHub Team notification.`,
     confirmLabel: 'Approve',
     variant: 'primary',
   })
 
-  const openRejectLandlord = (u) => setConfirm({
+  const openRejectLandlord = (u) => {
+    setRejectNote('')
+    setConfirm({
     type: 'REJECT_LANDLORD',
     id: landlordUserId(u),
     title: 'Reject verification?',
-    message: `Reject ${u.fullName}'s landlord verification? They will be notified by RentHub Team.`,
+    message: `Reject ${u.fullName}'s verification? They will be notified by RentHub Team.`,
     confirmLabel: 'Reject',
     variant: 'danger',
-  })
+    })
+  }
 
   const openToggleUser = (u) => {
     if (String(u.id) === String(user?.id)) {
@@ -219,14 +198,25 @@ export default function AdminDashboard() {
     })
   }
 
+  const openRestoreProperty = (p) => setConfirm({
+    type: 'RESTORE_PROPERTY',
+    id: p.id,
+    title: 'Restore this listing?',
+    message: `"${p.title}" will be visible to students again.`,
+    confirmLabel: 'Restore listing',
+    variant: 'primary',
+  })
+
   const openReportStatus = (r, status) => setConfirm({
     type: 'REPORT_STATUS',
     id: r.id,
     status,
-    title: status === 'APPROVED' ? 'Approve report action?' : 'Dismiss report?',
-    message: `Mark report #${r.id.substring(0, 8)} as ${status === 'APPROVED' ? 'approved' : 'rejected'}?`,
-    confirmLabel: status === 'APPROVED' ? 'Approve' : 'Reject',
-    variant: status === 'APPROVED' ? 'primary' : 'warning',
+    title: status === 'APPROVED' ? 'Uphold this report?' : 'Dismiss this report?',
+    message: status === 'APPROVED'
+      ? `"${r.propertyTitle}" will be hidden from students and the landlord will be told.`
+      : `"${r.propertyTitle}" stays visible.`,
+    confirmLabel: status === 'APPROVED' ? 'Hide listing' : 'Dismiss',
+    variant: status === 'APPROVED' ? 'danger' : 'primary',
   })
 
   if (loading) {
@@ -267,7 +257,7 @@ export default function AdminDashboard() {
                 className={`nav-link text-start py-3 px-4 rounded-3 d-flex align-items-center gap-3 fw-bold position-relative ${activeTab === 'verifications' ? 'active bg-primary text-white shadow' : 'text-secondary hover-bg-light'}`}
                 onClick={() => setActiveTab('verifications')}
               >
-                <i className="bi bi-patch-check-fill" /> Verification Requests
+                <i className="bi bi-patch-check-fill" /> Verifications
                 {verifications.length > 0 && (
                   <span className="position-absolute end-0 me-3 badge rounded-pill bg-danger shadow-sm">
                     {verifications.length}
@@ -316,7 +306,7 @@ export default function AdminDashboard() {
                 {[
                   { title: 'Total Registered Users', value: stats.totalUsers, desc: `${stats.totalStudents} Students, ${stats.totalLandlords} Landlords`, icon: 'bi-people', bg: 'var(--primary-light)', color: 'var(--primary)' },
                   { title: 'Properties Listed', value: stats.totalProperties, desc: 'All platform listings', icon: 'bi-houses', bg: '#d1fae5', color: '#059669' },
-                  { title: 'Total Bookings placed', value: stats.totalBookings, desc: 'Matchings achieved', icon: 'bi-calendar-check', bg: '#e0e7ff', color: '#4f46e5' },
+                  { title: 'Total Bookings placed', value: stats.totalBookings, desc: 'All booking requests', icon: 'bi-calendar-check', bg: '#e0e7ff', color: '#4f46e5' },
                   { title: 'Unresolved Complaints', value: stats.pendingReports, desc: 'Awaiting moderation review', icon: 'bi-exclamation-triangle', bg: '#fee2e2', color: '#dc2626' }
                 ].map((kpi, idx) => (
                   <div className="col-md-6" key={idx}>
@@ -384,7 +374,7 @@ export default function AdminDashboard() {
                 <h5 className="fw-bold mb-3" style={{ fontFamily: 'Outfit' }}>Admin Quick Links</h5>
                 <div className="d-flex flex-wrap gap-2">
                   <button className="btn btn-outline-primary rounded-pill px-4" onClick={() => setActiveTab('verifications')}>
-                    <i className="bi bi-patch-check-fill me-2" /> Pending Landlord Verifications ({verifications.length})
+                    <i className="bi bi-patch-check-fill me-2" /> Pending Verifications ({verifications.length})
                   </button>
                   <button className="btn btn-outline-danger rounded-pill px-4" onClick={() => setActiveTab('reports')}>
                     <i className="bi bi-exclamation-triangle-fill me-2" /> Open Complaints ({reports.length})
@@ -400,19 +390,19 @@ export default function AdminDashboard() {
           {/* TAB: VERIFICATIONS */}
           {activeTab === 'verifications' && (
             <div className="card border-0 p-4 shadow-sm animate-fade-up" style={{ borderRadius: 'var(--radius-xl)', background: 'var(--bg-surface)' }}>
-              <h4 className="fw-bolder mb-4" style={{ fontFamily: 'Outfit' }}>Landlord Verification Queue</h4>
+              <h4 className="fw-bolder mb-4" style={{ fontFamily: 'Outfit' }}>Verification Queue</h4>
               {verifications.length === 0 ? (
                 <div className="text-center py-5">
                   <i className="bi bi-check-circle text-success fs-1 mb-3" />
                   <h5 className="fw-bold">All clear!</h5>
-                  <p className="text-muted">There are no pending landlord verification requests.</p>
+                  <p className="text-muted">There are no pending verification requests.</p>
                 </div>
               ) : (
                 <div className="table-responsive">
                   <table className="table align-middle">
                     <thead>
                       <tr>
-                        <th>Landlord Name</th>
+                        <th>Name</th>
                         <th>Email & Phone</th>
                         <th>Document</th>
                         <th>Submitted</th>
@@ -424,15 +414,17 @@ export default function AdminDashboard() {
                         <tr key={v.requestId}>
                           <td>
                             <div className="fw-bold text-dark">{v.fullName}</div>
+                            <small className="text-muted">{titleCase(v.role)}</small>
                           </td>
                           <td>
                             <div>{v.email}</div>
                             <small className="text-muted">{v.phone || 'No phone'}</small>
                           </td>
                           <td>
-                            <a href={v.documentUrl} target="_blank" rel="noreferrer" className="btn btn-sm btn-outline-primary rounded-pill">
+                            <div className="small mb-1">{titleCase(v.documentType)}</div>
+                            <button type="button" className="btn btn-sm btn-outline-primary rounded-pill" onClick={() => openDocument(v)}>
                               View document
-                            </a>
+                            </button>
                           </td>
                           <td>
                             <small className="text-muted">{v.submittedAt ? new Date(v.submittedAt).toLocaleString() : '—'}</small>
@@ -505,7 +497,7 @@ export default function AdminDashboard() {
                         </td>
                         <td>
                           <span className={`badge rounded-pill px-3 py-1 fw-bold ${u.active ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger'}`}>
-                            {u.active ? 'Active' : 'Banned'}
+                            {u.active ? 'Active' : 'Suspended'}
                           </span>
                         </td>
                         <td>
@@ -564,13 +556,13 @@ export default function AdminDashboard() {
                       <tr key={p.id}>
                         <td>
                           <div className="fw-bold">{p.title}</div>
-                          <small className="text-muted"><i className="bi bi-geo-alt me-1" />{p.city}, {p.area}</small>
+                          <small className="text-muted"><i className="bi bi-geo-alt me-1" />{[p.city, p.area].filter(Boolean).join(', ') || 'No location'}</small>
                         </td>
                         <td>{p.landlordName || 'N/A'}</td>
                         <td className="fw-bold text-primary">Rs. {Number(p.pricePerMonth).toLocaleString()}</td>
                         <td>
-                          <span className={`badge rounded-pill px-3 py-1 fw-bold ${p.status === 'AVAILABLE' ? 'bg-success-subtle text-success' : 'bg-warning-subtle text-warning'}`}>
-                            {p.status}
+                          <span className={`badge rounded-pill px-3 py-1 fw-bold ${p.adminRejected || !p.active ? 'bg-danger-subtle text-danger' : 'bg-success-subtle text-success'}`}>
+                            {p.adminRejected ? 'Rejected' : p.active ? getListingStatusLabel(p.status) : 'Hidden'}
                           </span>
                         </td>
                         <td>
@@ -582,11 +574,11 @@ export default function AdminDashboard() {
                               View
                             </button>
                             <button
-                              className="btn btn-outline-danger btn-sm rounded-pill px-3 fw-bold"
-                              disabled={processingId === p.id || p.adminRejected}
-                              onClick={() => openRejectProperty(p)}
+                              className={`btn btn-sm rounded-pill px-3 fw-bold ${p.adminRejected ? 'btn-success' : 'btn-outline-danger'}`}
+                              disabled={processingId === p.id}
+                              onClick={() => (p.adminRejected ? openRestoreProperty(p) : openRejectProperty(p))}
                             >
-                              {p.adminRejected ? 'Rejected' : 'Reject'}
+                              {p.adminRejected ? 'Restore' : 'Reject'}
                             </button>
                           </div>
                         </td>
@@ -688,13 +680,12 @@ export default function AdminDashboard() {
                             Report Ticket #{r.id.substring(0, 8)}
                           </div>
                           <h5 className="fw-bolder text-dark mb-2" style={{ fontFamily: 'Outfit' }}>{r.reason}</h5>
-                          <p className="mb-3 text-muted" style={{ fontSize: '0.92rem' }}>{r.description}</p>
                           <div className="d-flex flex-wrap gap-3" style={{ fontSize: '0.82rem' }}>
                             <span className="text-muted">
                               <i className="bi bi-person me-1" /> Reported By: <strong>{r.reporterName}</strong>
                             </span>
                             <span className="text-muted">
-                              <i className="bi bi-building me-1" /> Target Listing: <strong className="text-primary">{r.propertyTitle}</strong>
+                              <i className="bi bi-building me-1" /> Listing: <Link to={`/properties/${r.propertyId}`} className="fw-bold">{r.propertyTitle}</Link>
                             </span>
                           </div>
                         </div>
@@ -707,14 +698,14 @@ export default function AdminDashboard() {
                             disabled={processingId === r.id}
                             onClick={() => openReportStatus(r, 'APPROVED')}
                           >
-                            Approve
+                            Uphold
                           </button>
                           <button
                             className="btn btn-outline-secondary btn-sm rounded-pill px-3 fw-bold"
                             disabled={processingId === r.id}
                             onClick={() => openReportStatus(r, 'REJECTED')}
                           >
-                            Reject
+                            Dismiss
                           </button>
                         </div>
                       </div>
@@ -737,13 +728,13 @@ export default function AdminDashboard() {
         onCancel={() => { if (!processingId) { setConfirm(null); setRejectNote('') } }}
         onConfirm={runConfirmAction}
       >
-        {confirm?.type === 'REJECT_PROPERTY' && (
+        {(confirm?.type === 'REJECT_PROPERTY' || confirm?.type === 'REJECT_LANDLORD') && (
           <div>
             <label className="form-label small fw-bold text-muted text-uppercase">Rejection note (optional)</label>
             <textarea
               className="form-control rounded-3"
               rows={3}
-              placeholder="Reason shown to the landlord…"
+              placeholder="This reason is shown to the user"
               value={rejectNote}
               onChange={e => setRejectNote(e.target.value)}
             />

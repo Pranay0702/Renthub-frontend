@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react'
-import { notifySuccess, notifyError, notifyInfo } from '@/shared/utils/toast'
-import api from '@/api/axios'
+import { notifySuccess, notifyError } from '@/shared/utils/toast'
+import { errorMessage } from '@/api/axios'
+import { getStudentProfile, updateStudentProfile } from '@/services/userService'
+import { getColleges } from '@/services/propertyService'
 
 export default function StudentProfileSection() {
   const [form, setForm] = useState({
@@ -8,12 +10,14 @@ export default function StudentProfileSection() {
     budgetMin: '', budgetMax: '', lifestylePreferences: '',
   })
   const [loading, setLoading] = useState(true)
+  const [colleges, setColleges] = useState([])
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
-    api.get('/student/profile')
-      .then(res => {
-        const p = res.data.data || {}
+    getColleges().then(setColleges).catch(() => {})
+    getStudentProfile()
+      .then(profile => {
+        const p = profile || {}
         setForm({
           collegeName: p.collegeName || '',
           course: p.course || '',
@@ -29,16 +33,19 @@ export default function StudentProfileSection() {
 
   const handleSave = async (e) => {
     e.preventDefault()
+    if (form.budgetMin !== '' && form.budgetMax !== '' && Number(form.budgetMin) > Number(form.budgetMax)) {
+      return notifyError('The minimum budget cannot be higher than the maximum')
+    }
     setSaving(true)
     try {
-      await api.put('/student/profile', {
+      await updateStudentProfile({
         ...form,
         budgetMin: form.budgetMin !== '' ? Number(form.budgetMin) : null,
         budgetMax: form.budgetMax !== '' ? Number(form.budgetMax) : null,
       })
       notifySuccess('Student profile updated')
     } catch (err) {
-      notifyError(err.response?.data?.message || 'Failed to save')
+      notifyError(errorMessage(err, 'Failed to save'))
     } finally {
       setSaving(false)
     }
@@ -53,7 +60,8 @@ export default function StudentProfileSection() {
         <div className="row g-3">
           <div className="col-md-6">
             <label className="form-label small fw-bold">College / university</label>
-            <input className="form-control" value={form.collegeName} onChange={e => setForm(f => ({ ...f, collegeName: e.target.value }))} />
+            <input className="form-control" list="college-names" value={form.collegeName} onChange={e => setForm(f => ({ ...f, collegeName: e.target.value }))} />
+            <datalist id="college-names">{colleges.map(c => <option key={c.id} value={c.name} />)}</datalist>
           </div>
           <div className="col-md-6">
             <label className="form-label small fw-bold">Course</label>
@@ -65,11 +73,11 @@ export default function StudentProfileSection() {
           </div>
           <div className="col-md-3">
             <label className="form-label small fw-bold">Budget min (Rs.)</label>
-            <input type="number" className="form-control" value={form.budgetMin} onChange={e => setForm(f => ({ ...f, budgetMin: e.target.value }))} />
+            <input type="number" min="0" className="form-control" value={form.budgetMin} onChange={e => setForm(f => ({ ...f, budgetMin: e.target.value }))} />
           </div>
           <div className="col-md-3">
             <label className="form-label small fw-bold">Budget max (Rs.)</label>
-            <input type="number" className="form-control" value={form.budgetMax} onChange={e => setForm(f => ({ ...f, budgetMax: e.target.value }))} />
+            <input type="number" min="0" className="form-control" value={form.budgetMax} onChange={e => setForm(f => ({ ...f, budgetMax: e.target.value }))} />
           </div>
           <div className="col-12">
             <label className="form-label small fw-bold">Lifestyle preferences</label>

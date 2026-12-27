@@ -1,8 +1,9 @@
 import React, { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { notifySuccess, notifyError, notifyInfo } from '@/shared/utils/toast'
+import { Link, useNavigate, useLocation } from 'react-router-dom'
+import { notifySuccess, notifyError } from '@/shared/utils/toast'
 import { motion } from 'framer-motion'
-import api from '@/api/axios'
+import { errorMessage } from '@/api/axios'
+import { login as signIn } from '@/services/authService'
 import { useAuth } from '@/modules/auth/context/AuthContext'
 
 const FEATURES = [
@@ -20,6 +21,7 @@ export default function LoginPage() {
   const [showPw, setShowPw]   = useState(false)
   const { login } = useAuth()
   const navigate  = useNavigate()
+  const location  = useLocation()
 
   const validate = (name, value) => {
     if (name === 'email') {
@@ -62,13 +64,14 @@ export default function LoginPage() {
 
     setLoading(true)
     try {
-      const res = await api.post('/auth/login', form)
-      login(res.data.data)
-      notifySuccess(`Welcome back, ${res.data.data.fullName}! `)
-      const role = res.data.data.role
-      navigate(role === 'LANDLORD' ? '/landlord/dashboard' : role === 'ADMIN' ? '/admin/dashboard' : '/student/dashboard')
+      const account = await signIn({ ...form, email: form.email.trim() })
+      login(account)
+      notifySuccess(`Welcome back, ${account.fullName}! `)
+      const role = account.role
+      const from = location.state?.from
+      navigate(from ? from.pathname + from.search : role === 'LANDLORD' ? '/landlord/dashboard' : role === 'ADMIN' ? '/admin/dashboard' : '/student/dashboard')
     } catch (err) {
-      notifyError(err.response?.data?.message || 'Invalid email or password')
+      notifyError(errorMessage(err, 'Invalid email or password'))
     } finally {
       setLoading(false)
     }

@@ -1,8 +1,9 @@
 import React, { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { notifySuccess, notifyError, notifyInfo } from '@/shared/utils/toast'
+import { notifySuccess, notifyError } from '@/shared/utils/toast'
 import { motion } from 'framer-motion'
-import api from '@/api/axios'
+import { errorMessage } from '@/api/axios'
+import { resetPassword } from '@/services/authService'
 
 const getPwStrength = pw => {
   if (!pw) return 0
@@ -31,12 +32,12 @@ export default function ResetPasswordPage() {
     if (password.length < 6) { notifyError('Password must be at least 6 characters'); return }
     setLoading(true)
     try {
-      await api.post('/auth/reset-password', { token, newPassword: password })
+      await resetPassword(token, password)
       setDone(true)
       notifySuccess('Password reset successfully!')
       setTimeout(() => navigate('/login'), 2500)
     } catch (err) {
-      notifyError(err.response?.data?.message || 'Reset failed. Link may have expired.')
+      notifyError(errorMessage(err, 'Reset failed. Link may have expired.'))
     } finally {
       setLoading(false)
     }

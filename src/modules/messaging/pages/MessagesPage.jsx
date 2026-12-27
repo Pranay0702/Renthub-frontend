@@ -1,16 +1,33 @@
-import React, { useState, useEffect, useRef } from 'react'
-import { notifySuccess, notifyError, notifyInfo } from '@/shared/utils/toast'
+import React, { useState, useEffect, useRef, useCallback } from 'react'
+import { notifyError } from '@/shared/utils/toast'
 import { useNavigate, useLocation } from 'react-router-dom'
-import api, { getFullImageUrl } from '@/api/axios'
+import { errorMessage, getFullImageUrl } from '@/api/axios'
 import { useAuth } from '@/modules/auth/context/AuthContext'
-import { mapConversation, loadConversationThread } from '@/shared/utils/messaging'
+import { getConversations, getThread, markConversationRead, sendMessage } from '@/services/messageService'
+import { initials as getInitials } from '@/shared/utils/format'
+
+const POLL_MS = 5000
+
+const toRow = (c) => ({
+  conversationId: c.id,
+  propertyId: c.propertyId || null,
+  propertyTitle: c.propertyTitle || 'Direct message',
+  otherUserId: c.otherUserId,
+  otherName: c.otherUserName,
+  otherImage: c.otherUserImage,
+  lastMessage: c.lastMessage?.content || '',
+  unreadCount: c.unreadCount || 0,
+})
+
+const sameChat = (a, b) => a && b && a.otherUserId === b.otherUserId && (a.propertyId || null) === (b.propertyId || null)
 
 export default function MessagesPage() {
   const { user }   = useAuth()
   const navigate   = useNavigate()
   const location   = useLocation()
+  // Another page can open a chat with someone, even one that has no messages yet.
+  const [selected, setSelected]           = useState(location.state?.chat || null)
   const [conversations, setConversations] = useState([])
-  const [selected, setSelected]           = useState(null)
   const [thread, setThread]               = useState([])
   const [newMsg, setNewMsg]               = useState('')
   const [loading, setLoading]             = useState(true)
@@ -20,32 +37,47 @@ export default function MessagesPage() {
   const inputRef   = useRef(null)
   const [showMenu, setShowMenu]           = useState(false)
 
+  const loadConversations = useCallback(() => getConversations().then(list => {
+    const rows = list.map(toRow)
+    setConversations(rows)
+    // Give an opened chat its conversation id once the server knows about it
+    setSelected(prev => (prev && !prev.conversationId && rows.find(r => sameChat(r, prev))) || prev)
+  }), [])
+
+  // New messages are fetched every few seconds while this tab is visible
   useEffect(() => {
-    api.get('/messages/conversations')
-      .then(res => {
-        let convos = (res.data.data || []).map(c => mapConversation(c, user))
-        const newConv = location.state?.newConversation
-        if (newConv) {
-          const exists = convos.some(c => c.propertyId === newConv.propertyId && c.otherUserId === newConv.otherUserId)
-          if (!exists) convos = [{ ...newConv, conversationId: newConv.conversationId }, ...convos]
-          setSelected(newConv)
-          window.history.replaceState({}, document.title)
-        }
-        setConversations(convos)
-      })
-      .catch(() => notifyError('Failed to load messages'))
+    loadConversations()
+      .catch(err => notifyError(errorMessage(err, 'Failed to load messages')))
       .finally(() => setLoading(false))
-  }, [user?.id, user?.role, location.state])
+    const timer = setInterval(() => { if (!document.hidden) loadConversations().catch(() => {}) }, POLL_MS)
+    return () => clearInterval(timer)
+  }, [loadConversations])
 
+  const conversationId = selected?.conversationId
   useEffect(() => {
-    if (!selected?.conversationId) { setThread([]); return }
-    loadConversationThread(api, selected.conversationId)
-      .then(setThread)
-      .catch(() => notifyError('Failed to load conversation'))
-    api.patch(`/messages/conversations/${selected.conversationId}/read`).catch(() => {})
-  }, [selected?.conversationId])
+    if (!conversationId) return
+    let current = true
+    const load = () => getThread(conversationId).then(messages => {
+      if (!current) return
+      // Keep the same array when nothing changed, so the page does not scroll by itself
+      setThread(prev => (prev.length === messages.length && prev.at(-1)?.id === messages.at(-1)?.id ? prev : messages))
+      if (messages.some(m => m.receiverId === user.id && !m.read)) {
+        markConversationRead(conversationId).then(loadConversations).catch(() => {})
+      }
+    })
+    load().catch(err => { if (current) notifyError(errorMessage(err, 'Failed to load conversation')) })
+    const timer = setInterval(() => { if (!document.hidden) load().catch(() => {}) }, POLL_MS)
+    return () => { current = false; clearInterval(timer) }
+  }, [conversationId, user.id, loadConversations])
 
-  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [thread])
+  const openChat = (conv) => {
+    if (sameChat(conv, selected)) return
+    setThread([])
+    setShowMenu(false)
+    setSelected(conv)
+  }
+
+  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }) }, [thread])
 
   useEffect(() => {
     const h = e => { if (menuRef.current && !menuRef.current.contains(e.target)) setShowMenu(false) }
@@ -58,23 +90,16 @@ export default function MessagesPage() {
     if (!newMsg.trim() || !selected) return
     setSending(true)
     try {
-      const res = await api.post('/messages', {
-        receiverId: selected.otherUserId,
-        propertyId: selected.propertyId,
-        content: newMsg.trim(),
-      })
-      const msg = res.data.data
+      const msg = await sendMessage(selected.otherUserId, selected.propertyId, newMsg.trim())
       setThread(prev => [...prev, msg])
       if (!selected.conversationId && msg.conversationId)
         setSelected(prev => ({ ...prev, conversationId: msg.conversationId }))
       setNewMsg('')
-      inputRef.current?.focus()
+      loadConversations().catch(() => {})
     } catch (err) {
-      notifyError(err.response?.data?.message || 'Failed to send message')
+      notifyError(errorMessage(err, 'Failed to send message'))
     } finally { setSending(false) }
   }
-
-  const getInitials = name => name?.split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2) || '?'
 
   if (loading) return <div className="spinner-overlay"><div className="spinner-rh" /></div>
 
@@ -106,20 +131,20 @@ export default function MessagesPage() {
           {conversations.length === 0 ? (
             <div className="text-center py-5 px-3" style={{ color: 'var(--text-muted)' }}>
               <i className="bi bi-chat-dots d-block mb-3" style={{ fontSize: '2.5rem', opacity: 0.3 }} />
-              <p style={{ fontSize: '0.875rem', margin: 0 }}>No conversations yet. Start a chat from any property page.</p>
+              <p style={{ fontSize: '0.875rem', margin: 0 }}>No conversations yet. {user.role === 'LANDLORD' ? 'Students who write to you will appear here.' : 'Start a chat from any property page.'}</p>
             </div>
           ) : conversations.map(conv => {
             const key = conv.conversationId || `${conv.propertyId}_${conv.otherUserId}`
-            const isActive = selected?.conversationId
-              ? selected.conversationId === conv.conversationId
-              : selected?.propertyId === conv.propertyId && selected?.otherUserId === conv.otherUserId
+            const isActive = sameChat(selected, conv)
             return (
               <div
                 key={key}
                 id={`conv-${key}`}
                 className={`convo-item${isActive ? ' active' : ''}`}
-                onClick={() => setSelected(conv)}
+                onClick={() => openChat(conv)}
+                onKeyDown={e => { if (e.key === 'Enter') openChat(conv) }}
                 role="button"
+                tabIndex={0}
               >
                 <div className="convo-avatar">{conv.otherImage
                   ? <img src={getFullImageUrl(conv.otherImage)} alt={conv.otherName} style={{ width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover' }} />
@@ -130,6 +155,9 @@ export default function MessagesPage() {
                   <div style={{ fontSize: '0.78rem', color: 'var(--primary)', fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{conv.propertyTitle}</div>
                   <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{conv.lastMessage || 'No messages yet'}</div>
                 </div>
+                {conv.unreadCount > 0 && !isActive && (
+                  <span className="badge rounded-pill bg-danger align-self-center" aria-label={`${conv.unreadCount} unread`}>{conv.unreadCount}</span>
+                )}
               </div>
             )
           })}
@@ -150,13 +178,15 @@ export default function MessagesPage() {
               <div style={{ background: 'var(--bg-surface)', padding: '1rem 1.5rem', borderBottom: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
                   <div className="convo-avatar" style={{ width: 40, height: 40, fontSize: '0.85rem' }}>
-                    {getInitials(selected.otherName)}
+                    {selected.otherImage
+                      ? <img src={getFullImageUrl(selected.otherImage)} alt="" style={{ width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover' }} />
+                      : getInitials(selected.otherName)}
                   </div>
                   <div>
                     <div style={{ fontFamily: 'Outfit', fontWeight: 700, fontSize: '0.95rem', color: 'var(--text-main)' }}>{selected.otherName}</div>
                     <div style={{ fontSize: '0.78rem', color: 'var(--primary)', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
-                      <i className="bi bi-building" />
-                      {selected.propertyTitle}
+                      <i className={`bi ${selected.propertyId ? 'bi-building' : 'bi-chat-dots'}`} />
+                      {selected.propertyTitle || 'Direct message'}
                     </div>
                   </div>
                 </div>
@@ -171,8 +201,13 @@ export default function MessagesPage() {
                   </button>
                   {showMenu && (
                     <div style={{ position: 'absolute', right: 0, top: 44, background: 'var(--bg-surface)', border: '1px solid var(--border-light)', borderRadius: 'var(--r-lg)', boxShadow: 'var(--shadow-lg)', zIndex: 10, overflow: 'hidden', minWidth: 180 }}>
-                      <button className="dropdown-item d-flex gap-2" onClick={() => navigate(`/properties/${selected.propertyId}`)} id="msg-view-property">
-                        <i className="bi bi-house" style={{ color: 'var(--primary)' }} />View property
+                      {selected.propertyId && (
+                        <button className="dropdown-item d-flex gap-2" onClick={() => navigate(`/properties/${selected.propertyId}`)} id="msg-view-property">
+                          <i className="bi bi-house" style={{ color: 'var(--primary)' }} />View property
+                        </button>
+                      )}
+                      <button className="dropdown-item d-flex gap-2" onClick={() => navigate(`/users/${selected.otherUserId}/profile`)}>
+                        <i className="bi bi-person" style={{ color: 'var(--primary)' }} />View profile
                       </button>
                     </div>
                   )}
@@ -200,7 +235,7 @@ export default function MessagesPage() {
                           {msg.content || msg.message}
                         </div>
                         <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: '0.25rem', textAlign: isMine ? 'right' : 'left', padding: '0 0.25rem' }}>
-                          {msg.sentAt ? new Date(msg.sentAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
+                          {msg.sentAt ? new Date(msg.sentAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}
                         </div>
                       </div>
                     </div>
@@ -218,7 +253,7 @@ export default function MessagesPage() {
                   value={newMsg}
                   onChange={e => setNewMsg(e.target.value)}
                   placeholder="Type a message..."
-                  disabled={sending}
+                  maxLength={2000}
                   style={{ borderRadius: 'var(--r-pill)', fontSize: '0.92rem', flex: 1 }}
                   onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend(e) } }}
                 />

@@ -1,11 +1,17 @@
 import React, { useState, useEffect, useMemo } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { notifySuccess, notifyError, notifyInfo } from '@/shared/utils/toast'
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts'
-import api from '@/api/axios'
+import { getMyBookings } from '@/services/bookingService'
+import { getUnreadMessageCount } from '@/services/messageService'
+import { getFavorites } from '@/services/favoriteService'
+import { getStudentAnalytics } from '@/services/analyticsService'
+import { getRecommendations } from '@/services/propertyService'
+import { getNotifications } from '@/services/notificationService'
+import { notificationRoute, notificationStyle } from '@/shared/utils/notifications'
+import { greeting, timeAgo } from '@/shared/utils/dates'
 import { useAuth } from '@/modules/auth/context/AuthContext'
 import { mapFavorite } from '@/shared/utils/favorites'
-import { isApprovedStatus } from '@/shared/utils/bookingStatus'
+import { bookingStatus, isActiveBooking } from '@/shared/utils/bookingStatus'
 import PropertyCard from '@/modules/property/components/PropertyCard'
 import PropertyCardSkeleton from '@/shared/components/PropertyCardSkeleton'
 
@@ -18,14 +24,6 @@ const QUICK_ACTIONS = [
   { to: '/profile', icon: 'bi-person-circle', label: 'My Profile', sub: 'Settings & docs', color: 'var(--primary)', bg: 'var(--primary-light)', id: 'qa-prof' },
 ]
 
-const STATUS_BADGE = {
-  PENDING:   { bg: 'var(--warning-light)', color: 'var(--amber)', label: 'Pending' },
-  APPROVED:  { bg: 'var(--success-light)', color: 'var(--success)', label: 'Approved' },
-  CONFIRMED: { bg: 'var(--success-light)', color: 'var(--success)', label: 'Confirmed' },
-  REJECTED:  { bg: 'var(--danger-light)', color: 'var(--danger)', label: 'Rejected' },
-  CANCELLED: { bg: 'var(--danger-light)', color: 'var(--danger)', label: 'Cancelled' },
-}
-
 export default function StudentDashboard() {
   const { user }   = useAuth()
   const navigate   = useNavigate()
@@ -34,29 +32,24 @@ export default function StudentDashboard() {
   const [recommended, setRecommended]   = useState([])
   const [analytics, setAnalytics]       = useState(null)
   const [unread, setUnread]             = useState(0)
+  const [notifications, setNotifications] = useState([])
   const [loading, setLoading]           = useState(true)
 
   useEffect(() => {
-    Promise.all([
-      api.get('/bookings/my').catch(() => ({ data: { data: [] } })),
-      api.get('/messages/unread-count').catch(() => ({ data: { data: 0 } })),
-      api.get('/favorites').catch(() => ({ data: { data: [] } })),
-      api.get('/analytics/student').catch(() => ({ data: { data: null } })),
-      api.get('/recommendations/for-me').catch(() => ({ data: { data: [] } })),
+    // Each part loads on its own, so one failing request does not empty the dashboard
+    Promise.allSettled([
+      getMyBookings().then(setBookings),
+      getUnreadMessageCount().then(setUnread),
+      getFavorites().then(list => setFavorites(list.map(mapFavorite).filter(Boolean))),
+      getStudentAnalytics().then(setAnalytics),
+      getRecommendations().then(setRecommended),
+      getNotifications().then(setNotifications),
     ])
-      .then(([bRes, mRes, fRes, aRes, rRes]) => {
-        setBookings(bRes.data?.data || [])
-        setUnread(mRes.data?.data || 0)
-        setFavorites((fRes.data?.data || []).map(mapFavorite).filter(Boolean))
-        setAnalytics(aRes.data?.data)
-        setRecommended(rRes.data?.data || [])
-      })
-      .catch(() => notifyError('Failed to load some dashboard data'))
       .finally(() => setLoading(false))
   }, [])
 
   const pending   = analytics?.pendingBookings ?? bookings.filter(b => b.status === 'PENDING').length
-  const approved  = analytics?.confirmedBookings ?? bookings.filter(b => isApprovedStatus(b.status)).length
+  const approved  = analytics?.confirmedBookings ?? bookings.filter(b => isActiveBooking(b.status)).length
   const savedCount = analytics?.savedProperties ?? favorites.length
 
   const chartData = useMemo(() => {
@@ -77,13 +70,6 @@ export default function StudentDashboard() {
     })
     return dataMap
   }, [favorites, bookings])
-
-  const greeting = () => {
-    const h = new Date().getHours()
-    if (h < 12) return 'Good morning'
-    if (h < 17) return 'Good afternoon'
-    return 'Good evening'
-  }
 
   if (loading) return (
     <div className="spinner-overlay">
@@ -142,7 +128,7 @@ export default function StudentDashboard() {
               <div className="d-flex justify-content-between align-items-start mb-4">
                 <div>
                   <h4 style={{ fontFamily: 'Outfit', fontWeight: 700, color: 'var(--text-main)', marginBottom: '0.25rem' }}>Weekly Activity</h4>
-                  <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', margin: 0 }}>Applications vs saved properties this week</p>
+                  <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', margin: 0 }}>Applications and saved properties in the last 7 days</p>
                 </div>
                 <div className="d-flex gap-4">
                   {[{ color: 'var(--primary)', label: 'Applications' }, { color: 'var(--danger)', label: 'Saves' }].map(l => (
@@ -212,6 +198,29 @@ export default function StudentDashboard() {
           </div>
         </div>
 
+        {/* ── NOTIFICATIONS ── */}
+        <div className="panel mb-5" id="dash-notifications">
+          <div className="panel-header d-flex justify-content-between align-items-center">
+            <h4>Notifications{analytics?.unreadNotifications > 0 && <span className="badge rounded-pill bg-danger ms-2" style={{ fontSize: '0.7rem' }}>{analytics.unreadNotifications} new</span>}</h4>
+            <Link to="/notifications" className="small fw-semibold">View all</Link>
+          </div>
+          {notifications.length === 0 ? (
+            <p className="text-muted text-center py-4 mb-0">You have no notifications.</p>
+          ) : notifications.slice(0, 4).map(n => {
+            const style = notificationStyle(n.type)
+            return (
+              <Link key={n.id} to={notificationRoute(n.type, 'STUDENT') || '/notifications'} className={`notif-item${n.read ? '' : ' unread'}`} style={{ textDecoration: 'none' }}>
+                <div className="notif-icon" style={{ background: style.bg, color: style.color }}><i className={`bi ${style.icon}`} /></div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div className="fw-semibold" style={{ color: 'var(--text-main)' }}>{n.title}</div>
+                  <div className="small text-muted text-truncate">{n.message}</div>
+                </div>
+                <small className="text-muted text-nowrap">{timeAgo(n.createdAt)}</small>
+              </Link>
+            )
+          })}
+        </div>
+
         {/* ── RECOMMENDED ── */}
         {recommended.length > 0 && (
           <div className="mb-5" id="dash-recommended">
@@ -264,7 +273,7 @@ export default function StudentDashboard() {
                   </thead>
                   <tbody>
                     {bookings.slice(0, 5).map(b => {
-                      const s = STATUS_BADGE[b.status] || STATUS_BADGE.PENDING
+                      const s = bookingStatus(b.status)
                       return (
                         <tr key={b.id} style={{ cursor: 'pointer' }} onClick={() => navigate(`/properties/${b.propertyId}`)}>
                           <td>
@@ -278,7 +287,7 @@ export default function StudentDashboard() {
                             </span>
                           </td>
                           <td className="text-end">
-                            <button className="btn-rh btn-rh-ghost" style={{ padding: '0.3rem 0.75rem', fontSize: '0.8rem', color: 'var(--primary)' }} onClick={e => { e.stopPropagation(); navigate('/messages') }}>
+                            <button className="btn-rh btn-rh-ghost" style={{ padding: '0.3rem 0.75rem', fontSize: '0.8rem', color: 'var(--primary)' }} onClick={e => { e.stopPropagation(); navigate('/messages', { state: { chat: { otherUserId: b.landlordId, otherName: b.landlordName, propertyId: b.propertyId, propertyTitle: b.propertyTitle } } }) }}>
                               Message
                             </button>
                           </td>

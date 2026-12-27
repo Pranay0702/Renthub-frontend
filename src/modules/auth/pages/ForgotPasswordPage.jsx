@@ -1,8 +1,9 @@
 import React, { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { notifySuccess, notifyError, notifyInfo } from '@/shared/utils/toast'
+import { notifySuccess, notifyError } from '@/shared/utils/toast'
 import { motion } from 'framer-motion'
-import api from '@/api/axios'
+import { errorMessage } from '@/api/axios'
+import { requestPasswordReset } from '@/services/authService'
 
 export default function ForgotPasswordPage() {
   const [email, setEmail]     = useState('')
@@ -13,11 +14,11 @@ export default function ForgotPasswordPage() {
     e.preventDefault()
     setLoading(true)
     try {
-      await api.post('/auth/forgot-password', { email })
+      await requestPasswordReset(email.trim())
       setSent(true)
       notifySuccess('Password reset email sent!')
     } catch (err) {
-      notifyError(err.response?.data?.message || 'Failed to send reset email.')
+      notifyError(errorMessage(err, 'Failed to send reset email.'))
     } finally {
       setLoading(false)
     }
