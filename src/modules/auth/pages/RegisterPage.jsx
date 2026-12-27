@@ -1,8 +1,9 @@
 import React, { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { notifySuccess, notifyError, notifyInfo } from '@/shared/utils/toast'
+import { notifySuccess, notifyError } from '@/shared/utils/toast'
 import { motion } from 'framer-motion'
-import api from '@/api/axios'
+import { errorMessage } from '@/api/axios'
+import { register } from '@/services/authService'
 import { useAuth } from '@/modules/auth/context/AuthContext'
 
 // ── Password strength ────────────────────────────────────────────
@@ -19,7 +20,7 @@ const strengthColors = ['', '#ef4444', '#f59e0b', '#06b6d4', '#10b981']
 const strengthLabels = ['', 'Too weak', 'Fair', 'Good', 'Strong']
 
 // ── Inline field validation ──────────────────────────────────────
-const validate = (name, value, form) => {
+const validate = (name, value) => {
   switch (name) {
     case 'fullName':
       if (!value.trim()) return 'Name is required'
@@ -53,7 +54,7 @@ const LANDLORD_BENEFITS = [
   { icon: 'bi-graph-up-arrow', text: 'Reach active students' },
   { icon: 'bi-camera-fill', text: 'Showcase with photos, video & 360°' },
   { icon: 'bi-calendar-check', text: 'Manage bookings from your dashboard' },
-  { icon: 'bi-credit-card-fill', text: 'Accept payments via Khalti & eSewa' },
+  { icon: 'bi-credit-card-fill', text: 'Accept payments via eSewa or cash' },
 ]
 
 // ── Reusable field wrapper with live validation ──────────────────
@@ -93,14 +94,14 @@ export default function RegisterPage() {
   const handleChange = e => {
     const { name, value } = e.target
     setForm(p => ({ ...p, [name]: value }))
-    const err = validate(name, value, form)
+    const err = validate(name, value)
     setErrors(p => ({ ...p, [name]: err }))
   }
 
   const handleBlur = e => {
     const { name, value } = e.target
     setTouched(p => ({ ...p, [name]: true }))
-    const err = validate(name, value, form)
+    const err = validate(name, value)
     setErrors(p => ({ ...p, [name]: err }))
   }
 
@@ -117,10 +118,10 @@ export default function RegisterPage() {
     const allTouched = { fullName: true, email: true, phone: true, password: true }
     setTouched(allTouched)
     const allErrors = {
-      fullName: validate('fullName', form.fullName, form),
-      email:    validate('email', form.email, form),
-      phone:    validate('phone', form.phone, form),
-      password: validate('password', form.password, form),
+      fullName: validate('fullName', form.fullName),
+      email:    validate('email', form.email),
+      phone:    validate('phone', form.phone),
+      password: validate('password', form.password),
     }
     setErrors(allErrors)
     if (Object.values(allErrors).some(Boolean)) {
@@ -130,12 +131,11 @@ export default function RegisterPage() {
 
     setLoading(true)
     try {
-      const res = await api.post('/auth/register', form)
-      login(res.data.data)
+      login(await register(form))
       notifySuccess(`Welcome to RentHub, ${form.fullName.split(' ')[0]}! `)
       navigate(form.role === 'LANDLORD' ? '/landlord/dashboard' : '/student/dashboard')
     } catch (err) {
-      const msg = err.response?.data?.message || 'Registration failed. Please try again.'
+      const msg = errorMessage(err, 'Registration failed. Please try again.')
       notifyError(msg)
     } finally {
       setLoading(false)

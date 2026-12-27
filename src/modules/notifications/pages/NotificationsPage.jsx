@@ -1,7 +1,12 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
-import api from '@/api/axios'
-import { notifySuccess, notifyError, notifyInfo } from '@/shared/utils/toast'
+import { errorMessage } from '@/api/axios'
+import {
+  deleteAllNotifications, deleteNotification, getNotifications, markAllNotificationsRead, markNotificationRead,
+} from '@/services/notificationService'
+import { notificationRoute, notificationStyle } from '@/shared/utils/notifications'
+import { timeAgo } from '@/shared/utils/dates'
+import { notifySuccess, notifyError } from '@/shared/utils/toast'
 import { useAuth } from '@/modules/auth/context/AuthContext'
 
 export default function NotificationsPage() {
@@ -10,29 +15,27 @@ export default function NotificationsPage() {
   const [notifications, setNotifications] = useState([])
   const [loading, setLoading] = useState(true)
 
-  const fetchNotifs = () => {
-    api.get('/notifications')
-      .then(res => setNotifications(res.data.data || []))
-      .catch(() => notifyError('Could not load notifications'))
-      .finally(() => setLoading(false))
-  }
+  const fetchNotifs = useCallback(() => getNotifications()
+    .then(setNotifications)
+    .catch(err => notifyError(errorMessage(err, 'Could not load notifications')))
+    .finally(() => setLoading(false)), [])
 
-  useEffect(() => { fetchNotifs() }, [])
+  useEffect(() => { fetchNotifs() }, [fetchNotifs])
 
   const markRead = async (id) => {
     setNotifications(prev => prev.map(n => n.id === id ? { ...n, read: true } : n))
-    try { await api.patch(`/notifications/${id}/read`) } catch { fetchNotifs() }
+    try { await markNotificationRead(id) } catch { fetchNotifs() }
   }
 
   const markAllRead = async () => {
     setNotifications(prev => prev.map(n => ({ ...n, read: true })))
-    try { await api.patch('/notifications/read-all') } catch { notifyError('Failed to mark all read'); fetchNotifs() }
+    try { await markAllNotificationsRead() } catch { notifyError('Failed to mark all read'); fetchNotifs() }
   }
 
   const deleteOne = async (e, id) => {
     e.stopPropagation()
     try {
-      await api.delete(`/notifications/${id}`)
+      await deleteNotification(id)
       setNotifications(prev => prev.filter(n => n.id !== id))
     } catch {
       notifyError('Failed to delete')
@@ -43,7 +46,7 @@ export default function NotificationsPage() {
   const clearAll = async () => {
     if (!window.confirm('Delete all notifications permanently?')) return
     try {
-      await api.delete('/notifications')
+      await deleteAllNotifications()
       setNotifications([])
       notifySuccess('Notifications deleted')
     } catch {
@@ -51,32 +54,6 @@ export default function NotificationsPage() {
       fetchNotifs()
     }
   }
-
-  const getRoute = (type) => {
-    if (!type) return null
-    if (type.startsWith('BOOKING')) return user?.role === 'LANDLORD' ? '/landlord/bookings' : '/student/bookings'
-    if (type === 'NEW_MESSAGE') return '/messages'
-    return null
-  }
-
-  const getIconData = (type, title, message) => {
-    const map = {
-      BOOKING_REQUEST:   { icon: 'bi-calendar-plus-fill',   color: '#4f46e5', bg: '#e0e7ff' },
-      BOOKING_APPROVED:  { icon: 'bi-check-circle-fill',    color: '#059669', bg: '#d1fae5' },
-      BOOKING_REJECTED:  { icon: 'bi-x-circle-fill',        color: '#dc2626', bg: '#fee2e2' },
-      BOOKING_CANCELLED: { icon: 'bi-dash-circle-fill',     color: '#d97706', bg: '#fef3c7' },
-      NEW_MESSAGE:       { icon: 'bi-chat-dots-fill',       color: '#6366f1', bg: '#ede9fe' },
-    }
-    if (map[type]) return map[type]
-    // Fallback by text
-    const text = ((title || '') + ' ' + (message || '')).toLowerCase()
-    if (text.includes('approv')) return { icon: 'bi-check-circle-fill', color: '#059669', bg: '#d1fae5' }
-    if (text.includes('reject') || text.includes('cancel')) return { icon: 'bi-x-circle-fill', color: '#dc2626', bg: '#fee2e2' }
-    if (text.includes('message')) return { icon: 'bi-chat-dots-fill', color: '#6366f1', bg: '#ede9fe' }
-    return { icon: 'bi-bell-fill', color: '#4f46e5', bg: '#e0e7ff' }
-  }
-
-  const formatDate = (d) => new Date(d).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 
   if (loading) return <div className="spinner-overlay"><div className="spinner-border text-primary" /></div>
 
@@ -120,8 +97,8 @@ export default function NotificationsPage() {
         ) : (
           <div className="list-group list-group-flush">
             {notifications.map(n => {
-              const { icon, color, bg } = getIconData(n.type, n.title, n.message)
-              const route = getRoute(n.type)
+              const { icon, color, bg } = notificationStyle(n.type)
+              const route = notificationRoute(n.type, user?.role)
               const isClickable = !!route
               return (
                 <div
@@ -147,7 +124,7 @@ export default function NotificationsPage() {
                   <div className="flex-grow-1">
                     <div className="d-flex justify-content-between align-items-center mb-1">
                       <h6 className={`mb-0 fw-bold ${!n.read ? 'text-dark' : 'text-secondary'}`}>{n.title}</h6>
-                      <small className="text-muted fw-medium ms-3" style={{ whiteSpace: 'nowrap' }}>{formatDate(n.createdAt)}</small>
+                      <small className="text-muted fw-medium ms-3" style={{ whiteSpace: 'nowrap' }}><span title={new Date(n.createdAt).toLocaleString()}>{timeAgo(n.createdAt)}</span></small>
                     </div>
                     <p className={`mb-0 ${!n.read ? 'text-dark' : 'text-muted'}`} style={{ fontSize: '0.95rem' }}>{n.message}</p>
                     {isClickable && (

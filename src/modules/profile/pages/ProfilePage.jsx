@@ -1,9 +1,12 @@
 import React, { useState, useRef } from 'react'
-import { notifySuccess, notifyError, notifyInfo } from '@/shared/utils/toast'
+import { notifySuccess, notifyError } from '@/shared/utils/toast'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '@/modules/auth/context/AuthContext'
-import api, { getFullImageUrl } from '@/api/axios'
-import LandlordVerificationSection from '@/modules/profile/components/LandlordVerificationSection'
+import { errorMessage, getFullImageUrl } from '@/api/axios'
+import { changePassword, updateMyProfile, uploadBanner, uploadProfilePicture } from '@/services/userService'
+import LandlordProfileSection from '@/modules/profile/components/LandlordProfileSection'
+import VerificationSection from '@/modules/profile/components/VerificationSection'
+import { initials as toInitials } from '@/shared/utils/format'
 import StudentProfileSection from '@/modules/profile/components/StudentProfileSection'
 
 // ── Helpers ──────────────────────────────────────────────────────
@@ -48,6 +51,10 @@ function UploadOverlay({ label, onChange, loading, circular }) {
       }}
       onMouseOver={e => e.currentTarget.style.opacity = 1}
       onMouseOut={e => e.currentTarget.style.opacity = 0}
+      onFocus={e => { e.currentTarget.style.opacity = 1 }}
+      onBlur={e => { e.currentTarget.style.opacity = 0 }}
+      role="button" tabIndex={0} aria-label={label}
+      onKeyDown={e => { if (e.key === 'Enter') ref.current.click() }}
       onClick={() => ref.current.click()}
     >
       {loading
@@ -69,7 +76,7 @@ export default function ProfilePage() {
   // Profile edit state
   const [editMode, setEditMode]       = useState(false)
   const [savingProfile, setSavingProfile] = useState(false)
-  const [profileForm, setProfileForm] = useState({ fullName: user?.fullName || '', phone: user?.phone || '' })
+  const [profileForm, setProfileForm] = useState({ fullName: user?.fullName || '', phone: user?.phone || '', bio: user?.bio || '' })
 
   // Password change state
   const [pwForm, setPwForm]   = useState({ currentPassword: '', newPassword: '', confirmPassword: '' })
@@ -82,12 +89,12 @@ export default function ProfilePage() {
 
   if (!user) return null
 
-  const initials = user.fullName.split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2)
+  const initials = toInitials(user.fullName)
   const joinDate  = user.createdAt
     ? new Date(user.createdAt).toLocaleDateString('en-US', { year: 'numeric', month: 'long' })
     : null
 
-  const handleLogout = () => { logout(); navigate('/') }
+  const handleLogout = () => { logout(); navigate('/login') }
 
   // ── Save profile ─────────────────────────────────────────────
   const handleSaveProfile = async (e) => {
@@ -95,12 +102,14 @@ export default function ProfilePage() {
     if (!profileForm.fullName.trim()) return notifyError('Name cannot be empty')
     setSavingProfile(true)
     try {
-      const res = await api.put('/profile', profileForm)
-      if (typeof updateUser === 'function') updateUser(res.data.data)
+      const saved = await updateMyProfile({
+        fullName: profileForm.fullName.trim(), phone: profileForm.phone.trim(), bio: profileForm.bio.trim(),
+      })
+      updateUser({ fullName: saved.fullName, phone: saved.phone || '', bio: saved.bio || '' })
       notifySuccess('Profile updated!')
       setEditMode(false)
     } catch (err) {
-      notifyError(err.response?.data?.message || 'Failed to update profile')
+      notifyError(errorMessage(err, 'Failed to update profile'))
     } finally { setSavingProfile(false) }
   }
 
@@ -111,11 +120,11 @@ export default function ProfilePage() {
     if (pwForm.newPassword.length < 6) return notifyError('Password must be at least 6 characters')
     setSavingPw(true)
     try {
-      await api.put('/profile/password', { currentPassword: pwForm.currentPassword, newPassword: pwForm.newPassword })
+      await changePassword(pwForm.currentPassword, pwForm.newPassword)
       notifySuccess('Password changed!')
       setPwForm({ currentPassword: '', newPassword: '', confirmPassword: '' })
     } catch (err) {
-      notifyError(err.response?.data?.message || 'Failed to change password')
+      notifyError(errorMessage(err, 'Failed to change password'))
     } finally { setSavingPw(false) }
   }
 
@@ -125,13 +134,10 @@ export default function ProfilePage() {
     if (!file) return
     setUploadingPic(true)
     try {
-      const fd = new FormData()
-      fd.append('file', file)
-      const res = await api.post('/profile/picture', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
-      updateUser({ profileImage: res.data.data.profileImage })
+      updateUser({ profileImage: (await uploadProfilePicture(file)).profileImage })
       notifySuccess('Profile picture updated!')
     } catch (err) {
-      notifyError(err.response?.data?.message || 'Upload failed')
+      notifyError(errorMessage(err, 'Upload failed'))
     } finally { setUploadingPic(false) }
   }
 
@@ -141,13 +147,10 @@ export default function ProfilePage() {
     if (!file) return
     setUploadingBanner(true)
     try {
-      const fd = new FormData()
-      fd.append('file', file)
-      const res = await api.post('/profile/banner', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
-      updateUser({ bannerImage: res.data.data.bannerImage })
+      updateUser({ bannerImage: (await uploadBanner(file)).bannerImage })
       notifySuccess('Banner updated!')
     } catch (err) {
-      notifyError(err.response?.data?.message || 'Upload failed')
+      notifyError(errorMessage(err, 'Upload failed'))
     } finally { setUploadingBanner(false) }
   }
 
@@ -184,7 +187,7 @@ export default function ProfilePage() {
           />
           <div className="position-absolute bottom-0 end-0 m-2">
             <span className="badge bg-dark bg-opacity-50 text-white rounded-pill px-2 py-1" style={{ fontSize: '0.7rem', pointerEvents: 'none' }}>
-              <i className="bi bi-camera me-1" />Hover to change banner
+              <i className="bi bi-camera me-1" />Change banner
             </span>
           </div>
         </div>
@@ -211,6 +214,7 @@ export default function ProfilePage() {
             <div>
               <h3 className="fw-bolder mb-1" style={{ fontFamily: 'Outfit', color: 'var(--secondary)' }}>{user.fullName}</h3>
               <div className="d-flex align-items-center gap-2 flex-wrap">
+                {user.verified && <span className="badge rounded-pill bg-success-subtle text-success-emphasis px-3 py-2 fw-bold" style={{ fontSize: '0.8rem' }}><i className="bi bi-patch-check-fill me-1" />Verified</span>}
                 <span className="badge rounded-pill px-3 py-2 fw-bold" style={{ background: `${roleColor}18`, color: roleColor, fontSize: '0.8rem' }}>
                   <i className="bi bi-person-badge me-1" />{roleLabel}
                 </span>
@@ -232,9 +236,10 @@ export default function ProfilePage() {
             <div className="row g-3 mb-4">
               <div className="col-md-6"><InfoRow icon="bi-person-fill" label="Full Name" value={user.fullName} /></div>
               <div className="col-md-6"><InfoRow icon="bi-telephone-fill" label="Phone Number" value={user.phone} /></div>
+              <div className="col-12"><InfoRow icon="bi-chat-square-text-fill" label="About me" value={user.bio} /></div>
             </div>
             <div className="d-flex justify-content-end">
-              <button className="btn-rh btn-rh-primary px-4" onClick={() => { setProfileForm({ fullName: user.fullName, phone: user.phone || '' }); setEditMode(true) }}>
+              <button className="btn-rh btn-rh-primary px-4" onClick={() => { setProfileForm({ fullName: user.fullName, phone: user.phone || '', bio: user.bio || '' }); setEditMode(true) }}>
                 <i className="bi bi-pencil-fill me-2" />Edit Profile
               </button>
             </div>
@@ -250,7 +255,12 @@ export default function ProfilePage() {
               <div className="col-md-6">
                 <label className="form-label fw-bold" style={{ fontSize: '0.85rem', textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-muted)' }}>Phone Number</label>
                 <input type="tel" className="form-control py-3 rounded-4" value={profileForm.phone}
-                  onChange={e => setProfileForm(p => ({ ...p, phone: e.target.value }))} placeholder="+977 98XXXXXXXX" />
+                  onChange={e => setProfileForm(p => ({ ...p, phone: e.target.value }))} placeholder="98XXXXXXXX" />
+              </div>
+              <div className="col-12">
+                <label className="form-label fw-bold" htmlFor="profile-bio" style={{ fontSize: '0.85rem', textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-muted)' }}>About me</label>
+                <textarea id="profile-bio" className="form-control rounded-4" rows={3} maxLength={500} value={profileForm.bio}
+                  onChange={e => setProfileForm(p => ({ ...p, bio: e.target.value }))} placeholder="A short introduction that others can read" />
               </div>
               <div className="col-12">
                 <label className="form-label fw-bold" style={{ fontSize: '0.85rem', textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-muted)' }}>Email Address</label>
@@ -340,7 +350,8 @@ export default function ProfilePage() {
       </SectionCard>
 
       {user?.role === 'STUDENT' && <StudentProfileSection />}
-      {user?.role === 'LANDLORD' && <LandlordVerificationSection />}
+      {user?.role === 'LANDLORD' && <LandlordProfileSection />}
+      {user?.role !== 'ADMIN' && <VerificationSection />}
 
       {/* ── Danger Zone ───────────────────────────────────────── */}
       <div style={{ background: 'var(--danger-light)', border: '1px solid rgba(239,68,68,0.2)', borderLeft: '3px solid var(--danger)', borderRadius: 'var(--r-xl)', padding: '1.5rem 1.75rem' }}>

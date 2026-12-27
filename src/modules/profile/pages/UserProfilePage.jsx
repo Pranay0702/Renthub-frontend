@@ -1,30 +1,34 @@
 import React, { useState, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { notifySuccess, notifyError, notifyInfo } from '@/shared/utils/toast'
-import api, { getFullImageUrl } from '@/api/axios'
+import { notifyError } from '@/shared/utils/toast'
+import { errorMessage, getFullImageUrl } from '@/api/axios'
+import { getPublicProfile } from '@/services/userService'
+import { useAuth } from '@/modules/auth/context/AuthContext'
+import { initials as toInitials } from '@/shared/utils/format'
 
 export default function UserProfilePage() {
   const { userId } = useParams()
   const navigate = useNavigate()
+  const { user } = useAuth()
   const [profile, setProfile] = useState(null)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    api.get(`/users/${userId}/profile`)
-      .then(res => setProfile(res.data.data))
-      .catch(() => {
-        notifyError('Could not load user profile')
+    getPublicProfile(userId)
+      .then(setProfile)
+      .catch(err => {
+        notifyError(errorMessage(err, 'Could not load user profile'))
         navigate(-1)
       })
       .finally(() => setLoading(false))
-  }, [userId])
+  }, [userId, navigate])
 
   if (loading) return (
     <div className="spinner-overlay"><div className="spinner-border" style={{ color: 'var(--primary)', width: '3rem', height: '3rem' }} /></div>
   )
   if (!profile) return null
 
-  const initials = (profile.fullName || profile.name || '?').split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2)
+  const initials = toInitials(profile.fullName)
   const joinDate = profile.createdAt ? new Date(profile.createdAt).toLocaleDateString('en-US', { year: 'numeric', month: 'long' }) : null
 
   return (
@@ -80,6 +84,14 @@ export default function UserProfilePage() {
               </div>
             </div>
 
+            {user.id !== profile.id && user.role === 'STUDENT' && profile.role === 'STUDENT' && (
+              <button className="btn-rh btn-rh-primary px-4 mb-4" onClick={() => navigate('/messages', {
+                state: { chat: { otherUserId: profile.id, otherName: profile.fullName, otherImage: profile.profileImage, propertyId: null } },
+              })}>
+                <i className="bi bi-chat-dots me-2" />Message
+              </button>
+            )}
+
             <div className="row g-4">
               {profile.email && (
                 <div className="col-md-6">
@@ -126,16 +138,16 @@ export default function UserProfilePage() {
                 </div>
               )}
 
-              {profile.city && (
+              {profile.businessName && (
                 <div className="col-md-6">
                   <div className="d-flex align-items-center gap-3 p-3 rounded-4" style={{ background: 'var(--bg-main)' }}>
                     <div className="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0"
                       style={{ width: 44, height: 44, background: 'var(--primary-light)', color: 'var(--primary)' }}>
-                      <i className="bi bi-geo-alt-fill" />
+                      <i className="bi bi-briefcase-fill" />
                     </div>
                     <div>
-                      <div className="text-muted" style={{ fontSize: '0.75rem', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.5px' }}>City</div>
-                      <div className="fw-bold text-dark" style={{ fontSize: '0.95rem' }}>{profile.city}</div>
+                      <div className="text-muted" style={{ fontSize: '0.75rem', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Business</div>
+                      <div className="fw-bold text-dark" style={{ fontSize: '0.95rem' }}>{profile.businessName}</div>
                     </div>
                   </div>
                 </div>

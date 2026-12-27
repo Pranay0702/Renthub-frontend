@@ -1,8 +1,15 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useCallback, useMemo } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { notifySuccess, notifyError, notifyInfo } from '@/shared/utils/toast'
+import { notifySuccess, notifyError } from '@/shared/utils/toast'
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
-import api, { getFullImageUrl } from '@/api/axios'
+import { errorMessage, getFullImageUrl, showFallbackImage } from '@/api/axios'
+import { deleteProperty, getMyProperties } from '@/services/propertyService'
+import { getLandlordBookings, setBookingStatus } from '@/services/bookingService'
+import { getLandlordAnalytics } from '@/services/analyticsService'
+import { BOOKING_STATUSES, bookingStatus } from '@/shared/utils/bookingStatus'
+import { getListingStatusLabel, getListingStatusStyle } from '@/shared/utils/listingStatus'
+import { greeting } from '@/shared/utils/dates'
+import { rupees } from '@/shared/utils/format'
 import { useAuth } from '@/modules/auth/context/AuthContext'
 
 export default function LandlordDashboard() {
@@ -13,77 +20,69 @@ export default function LandlordDashboard() {
   const [analytics, setAnalytics]   = useState(null)
   const [loading, setLoading]       = useState(true)
 
+  const [requestFilter, setRequestFilter] = useState('ALL')
+
+  const loadAnalytics = useCallback(() => getLandlordAnalytics().then(setAnalytics).catch(() => {}), [])
+  const loadProperties = useCallback(() => getMyProperties().then(setProperties), [])
+  const loadRequests = useCallback(() => getLandlordBookings().then(setRequests), [])
+
   useEffect(() => {
-    api.get('/analytics/landlord').then(r => setAnalytics(r.data.data)).catch(() => {})
-    api.get('/landlord/properties')
-      .then(r => { const d = r.data?.data; setProperties(Array.isArray(d) ? d : (d?.content || [])) })
-      .catch(() => notifyError('Failed to load properties'))
-    api.get('/bookings/landlord')
-      .then(r => { const d = r.data?.data; setRequests(Array.isArray(d) ? d : (d?.content || [])) })
-      .catch(() => notifyError('Failed to load requests'))
+    Promise.all([loadAnalytics(), loadProperties(), loadRequests()])
+      .catch(err => notifyError(errorMessage(err, 'Some of your dashboard could not be loaded')))
       .finally(() => setLoading(false))
-  }, [])
+  }, [loadAnalytics, loadProperties, loadRequests])
 
   const handleDelete = async (e, id) => {
     e.preventDefault(); e.stopPropagation()
     if (!window.confirm('Delete this property? This cannot be undone.')) return
     try {
-      await api.delete(`/landlord/properties/${id}`)
+      await deleteProperty(id)
       setProperties(prev => prev.filter(p => p.id !== id))
       notifySuccess('Property deleted')
-    } catch { notifyError('Failed to delete property') }
+      loadAnalytics()
+    } catch (err) { notifyError(errorMessage(err, 'Failed to delete property')) }
   }
 
   const handleBookingAction = async (bookingId, action) => {
-    const label = action === 'APPROVED' ? 'approve' : 'reject'
-    if (!window.confirm(`${label.charAt(0).toUpperCase() + label.slice(1)} this booking?`)) return
+    const approving = action === 'APPROVED'
+    if (!window.confirm(approving
+      ? 'Approve this booking? Other pending requests for the same room will be rejected.'
+      : 'Reject this booking?')) return
     try {
-      const res = await api.patch(`/bookings/${bookingId}/status`, null, { params: { status: action } })
-      const updated = res.data.data
-      setRequests(prev => prev.map(r => r.id === bookingId ? { ...r, ...updated, status: updated.status || updated.bookingStatus } : r))
-      notifySuccess(`Booking ${action === 'APPROVED' ? 'approved' : 'rejected'}`)
-    } catch (err) { notifyError(err.response?.data?.message || `Failed to ${label} booking`) }
+      await setBookingStatus(bookingId, action)
+      notifySuccess(`Booking ${approving ? 'approved' : 'rejected'}`)
+    } catch (err) {
+      notifyError(errorMessage(err, 'Could not update this booking'))
+    }
+    // One approval can change other requests and the listing itself
+    await Promise.allSettled([loadRequests(), loadProperties(), loadAnalytics()])
   }
 
-  const totalRevenue  = analytics?.estimatedRevenue ?? properties.filter(p => p.status === 'RENTED' || p.status === 'OCCUPIED').reduce((s, p) => s + Number(p.pricePerMonth || 0), 0)
-  const activeLeases  = analytics?.totalBookings ?? requests.filter(r => r.status === 'CONFIRMED' || r.status === 'APPROVED').length
-  const pendingCount  = requests.filter(r => r.status === 'PENDING').length
-  const totalViews    = analytics?.totalViews ?? 0
+  const pendingCount = requests.filter(r => r.status === 'PENDING').length
+  const shownRequests = requests.filter(r => requestFilter === 'ALL' || r.status === requestFilter)
 
-  const chartData = React.useMemo(() => {
-    const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
-    const map = months.map(name => ({ name, revenue: 0, inquiries: 0 }))
+  const chartData = useMemo(() => {
     const now = new Date()
-    requests.forEach(r => {
-      const d = new Date(r.createdAt || now); const mi = d.getMonth()
-      if (mi >= 0 && mi < 12) {
-        map[mi].inquiries += 1
-        if (r.status === 'APPROVED' || r.status === 'CONFIRMED') {
-          const prop = properties.find(p => p.id === r.propertyId)
-          map[mi].revenue += prop ? Number(prop.pricePerMonth || 0) : 0
-        }
-      }
+    const months = Array.from({ length: 6 }, (_, i) => {
+      const d = new Date(now.getFullYear(), now.getMonth() - 5 + i, 1)
+      return { key: `${d.getFullYear()}-${d.getMonth()}`, name: d.toLocaleDateString('en-US', { month: 'short' }), requests: 0, approved: 0 }
     })
-    let start = now.getMonth() - 4; if (start < 0) start = 0
-    return map.slice(start, now.getMonth() + 1)
-  }, [requests, properties])
-
-  const statusCfg = {
-    PENDING:   { bg: 'var(--warning-light)', color: 'var(--amber)',   icon: 'bi-clock-history',    label: 'Pending' },
-    APPROVED:  { bg: 'var(--success-light)', color: 'var(--success)', icon: 'bi-check-circle-fill', label: 'Approved' },
-    CONFIRMED: { bg: 'var(--success-light)', color: 'var(--success)', icon: 'bi-check-circle-fill', label: 'Confirmed' },
-    REJECTED:  { bg: 'var(--danger-light)',  color: 'var(--danger)',  icon: 'bi-x-circle-fill',    label: 'Rejected' },
-    CANCELLED: { bg: 'var(--danger-light)',  color: 'var(--danger)',  icon: 'bi-x-circle-fill',    label: 'Cancelled' },
-  }
-
-  const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening' }
+    requests.forEach(r => {
+      const d = new Date(r.createdAt)
+      const month = months.find(m => m.key === `${d.getFullYear()}-${d.getMonth()}`)
+      if (!month) return
+      month.requests += 1
+      if (r.status === 'CONFIRMED' || r.status === 'COMPLETED') month.approved += 1
+    })
+    return months
+  }, [requests])
 
   if (loading) return <div className="spinner-overlay"><div className="spinner-rh" /></div>
 
   return (
     <div style={{ background: 'var(--bg-main)', minHeight: 'calc(100vh - 65px)', paddingBottom: '3rem' }}>
       {/* ── HEADER ── */}
-      <div style={{ background: 'linear-gradient(135deg, #0d1b3e, var(--bg-base))', padding: '2.5rem 0', marginBottom: '2rem', borderBottom: '1px solid rgba(99,102,241,0.15)' }}>
+      <div style={{ background: 'linear-gradient(135deg, #0d1b3e, var(--primary-dark))', padding: '2.5rem 0', marginBottom: '2rem', borderBottom: '1px solid rgba(99,102,241,0.15)' }}>
         <div className="container">
           <div className="d-flex flex-wrap justify-content-between align-items-center gap-3">
             <div>
@@ -108,12 +107,13 @@ export default function LandlordDashboard() {
         {/* ── KPI CARDS ── */}
         <div className="row g-4 mb-5">
           {[
-            { label: 'Total Properties', value: analytics?.totalProperties ?? properties.length, icon: 'bi-buildings-fill',   variant: 'primary', id: 'kpi-props' },
-            { label: 'Total Views',      value: totalViews,                                      icon: 'bi-eye-fill',          variant: 'accent',  id: 'kpi-views' },
-            { label: 'Pending Requests', value: pendingCount,                                    icon: 'bi-bell-fill',         variant: 'warning', id: 'kpi-pend'  },
-            { label: 'Est. Revenue',     value: `Rs. ${Number(totalRevenue).toLocaleString()}`,  icon: 'bi-wallet2',           variant: 'success', id: 'kpi-rev'   },
+            { label: 'Active Listings',  value: `${analytics?.activeListings ?? 0} of ${analytics?.totalProperties ?? properties.length}`, icon: 'bi-buildings-fill', variant: 'primary', id: 'kpi-props' },
+            { label: 'Listing Views',    value: analytics?.totalViews ?? 0,         icon: 'bi-eye-fill',  variant: 'accent',  id: 'kpi-views' },
+            { label: 'Pending Requests', value: pendingCount,                       icon: 'bi-bell-fill', variant: 'warning', id: 'kpi-pend' },
+            { label: 'Monthly Rent', value: rupees(analytics?.monthlyRent), icon: 'bi-house-check-fill', variant: 'success', id: 'kpi-rent' },
+            { label: 'Payments Received', value: rupees(analytics?.receivedPayments), icon: 'bi-wallet2', variant: 'success', id: 'kpi-paid' },
           ].map(s => (
-            <div className="col-6 col-lg-3" key={s.label}>
+            <div className="col-6 col-lg" key={s.label}>
               <div className={`stat-card stat-card-${s.variant}`} id={s.id}>
                 <div className="stat-icon"><i className={`bi ${s.icon}`} /></div>
                 <div className="stat-value" style={{ fontSize: typeof s.value === 'string' && s.value.length > 10 ? '1.4rem' : undefined }}>{s.value}</div>
@@ -126,7 +126,7 @@ export default function LandlordDashboard() {
         {/* ── CHART ── */}
         <div className="chart-container mb-5" id="dash-revenue-chart">
           <h4 style={{ fontFamily: 'Outfit', fontWeight: 700, color: 'var(--text-main)', marginBottom: '0.25rem' }}>Performance Overview</h4>
-          <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginBottom: '1.5rem' }}>Booking inquiries & estimated revenue over recent months</p>
+          <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginBottom: '1.5rem' }}>Booking requests and approvals over the last 6 months</p>
           <div style={{ height: 300 }}>
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={chartData} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
@@ -142,10 +142,10 @@ export default function LandlordDashboard() {
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border-subtle)" />
                 <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: 'var(--text-muted)', fontSize: 12 }} dy={10} />
-                <YAxis axisLine={false} tickLine={false} tick={{ fill: 'var(--text-muted)', fontSize: 12 }} />
+                <YAxis allowDecimals={false} axisLine={false} tickLine={false} tick={{ fill: 'var(--text-muted)', fontSize: 12 }} />
                 <Tooltip contentStyle={{ backgroundColor: 'var(--bg-elevated)', border: '1px solid var(--border-light)', borderRadius: 12, boxShadow: 'var(--shadow-lg)', fontFamily: 'Outfit', color: 'var(--text-main)' }} />
-                <Area type="monotone" dataKey="revenue" name="Est. Revenue (Rs.)" stroke="var(--primary)" strokeWidth={2.5} fillOpacity={1} fill="url(#revGrad)" />
-                <Area type="monotone" dataKey="inquiries" name="Inquiries" stroke="var(--success)" strokeWidth={2.5} fillOpacity={1} fill="url(#inqGrad)" />
+                <Area type="monotone" dataKey="requests" name="Requests" stroke="var(--primary)" strokeWidth={2.5} fillOpacity={1} fill="url(#revGrad)" />
+                <Area type="monotone" dataKey="approved" name="Approved" stroke="var(--success)" strokeWidth={2.5} fillOpacity={1} fill="url(#inqGrad)" />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -172,16 +172,10 @@ export default function LandlordDashboard() {
         ) : (
           <div className="row g-4 mb-5">
             {properties.map(p => {
-              const img = p.images?.[0]?.imageUrl
+              const img = (p.images?.find(i => i.cover) || p.images?.[0])?.imageUrl
               const rejected = p.adminRejected
-              const statusColor = rejected
-                ? 'var(--danger)'
-                : p.status === 'AVAILABLE'
-                  ? 'var(--success)'
-                  : p.status === 'OCCUPIED' || p.status === 'RENTED'
-                    ? 'var(--amber)'
-                    : 'var(--text-muted)'
-              const statusLabel = rejected ? 'REJECTED' : p.status
+              const statusColor = rejected ? 'var(--danger)' : getListingStatusStyle(p.status).color
+              const statusLabel = rejected ? 'Rejected' : getListingStatusLabel(p.status)
               return (
                 <div className="col-md-6 col-lg-4" key={p.id}>
                   <div style={{ background: 'var(--bg-surface)', borderRadius: 'var(--r-xl)', border: '1px solid var(--border-subtle)', overflow: 'hidden', transition: 'var(--t-normal)' }}
@@ -191,10 +185,10 @@ export default function LandlordDashboard() {
                   >
                     <div style={{ position: 'relative', height: 200, overflow: 'hidden' }}>
                       <img
-                        src={getFullImageUrl(img) || 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?w=600&q=60'}
+                        src={getFullImageUrl(img)}
                         alt={p.title}
                         style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                        onError={e => { e.target.src = 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?w=600&q=60' }}
+                        onError={showFallbackImage}
                       />
                       <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to top, rgba(0,0,0,0.7) 0%, transparent 50%)' }} />
                       {/* 3-dot dropdown */}
@@ -257,6 +251,16 @@ export default function LandlordDashboard() {
               <span className="badge-rh badge-rh-warning" style={{ fontSize: '0.8rem', padding: '0.4rem 0.9rem' }}>{pendingCount} pending</span>
             )}
           </div>
+          {requests.length > 0 && (
+            <div className="d-flex flex-wrap gap-2 mb-3" role="group" aria-label="Filter requests by status">
+              {['ALL', ...BOOKING_STATUSES].map(status => (
+                <button key={status} className={`btn btn-sm rounded-pill px-3 ${requestFilter === status ? 'btn-dark' : 'btn-light border'}`}
+                  aria-pressed={requestFilter === status} onClick={() => setRequestFilter(status)}>
+                  {status === 'ALL' ? 'All' : bookingStatus(status).label} ({status === 'ALL' ? requests.length : requests.filter(r => r.status === status).length})
+                </button>
+              ))}
+            </div>
+          )}
 
           {requests.length === 0 ? (
             <div className="panel text-center py-5">
@@ -266,8 +270,9 @@ export default function LandlordDashboard() {
             </div>
           ) : (
             <div className="d-flex flex-column gap-3">
-              {requests.map(r => {
-                const s = statusCfg[r.status] || statusCfg.PENDING
+              {shownRequests.length === 0 && <p className="text-muted text-center py-4">No {bookingStatus(requestFilter).label.toLowerCase()} requests.</p>}
+              {shownRequests.map(r => {
+                const s = bookingStatus(r.status)
                 return (
                   <div key={r.id} className="panel" style={{ padding: '1.25rem 1.5rem', borderLeft: `3px solid ${s.color}` }} id={`req-${r.id}`}>
                     <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
@@ -297,7 +302,7 @@ export default function LandlordDashboard() {
                             </button>
                           </>
                         )}
-                        <button className="btn-rh btn-rh-ghost" style={{ padding: '0.35rem 0.8rem', fontSize: '0.8rem', color: 'var(--accent)' }} onClick={() => navigate('/messages')} id={`msg-${r.id}`}>
+                        <button className="btn-rh btn-rh-ghost" style={{ padding: '0.35rem 0.8rem', fontSize: '0.8rem', color: 'var(--accent)' }} onClick={() => navigate('/messages', { state: { chat: { otherUserId: r.studentId, otherName: r.studentName, otherImage: r.studentImage, propertyId: r.propertyId, propertyTitle: r.propertyTitle } } })} id={`msg-${r.id}`}>
                           <i className="bi bi-chat-dots me-1" />Message
                         </button>
                       </div>
