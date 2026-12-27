@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from 'react'
-import { useParams, useNavigate, Link } from 'react-router-dom'
-import { notifySuccess, notifyError, notifyInfo } from '@/shared/utils/toast'
+import React, { useState, useEffect, useCallback } from 'react'
+import { useParams, useNavigate } from 'react-router-dom'
+import { notifySuccess, notifyError } from '@/shared/utils/toast'
 import { useAuth } from '@/modules/auth/context/AuthContext'
-import api from '@/api/axios'
+import { errorMessage } from '@/api/axios'
+import { generateLease, getLease, getLeasePdf, signLease } from '@/services/leaseService'
 
 export default function LeaseAgreementPage() {
   const { bookingId } = useParams()
@@ -16,27 +17,21 @@ export default function LeaseAgreementPage() {
   const [downloading, setDownloading] = useState(false)
   const [error, setError]           = useState(null)
 
-  const fetchLease = () => {
-    setLoading(true)
-    api.get(`/leases/booking/${bookingId}`)
-      .then(r => setLease(r.data.data))
-      .catch(err => {
-        if (err.response?.status === 404) setError('not_found')
-        else setError('error')
-      })
-      .finally(() => setLoading(false))
-  }
+  const fetchLease = useCallback(() => getLease(bookingId)
+    .then(found => { setLease(found); setError(null) })
+    .catch(err => setError(err.response?.status === 404 ? 'not_found' : errorMessage(err, 'Please try again.')))
+    .finally(() => setLoading(false)), [bookingId])
 
-  useEffect(() => { fetchLease() }, [bookingId])
+  useEffect(() => { fetchLease() }, [fetchLease])
 
   const handleGenerate = async () => {
     setGenerating(true)
     try {
-      const r = await api.post(`/leases/booking/${bookingId}/generate`)
-      setLease(r.data.data)
+      setLease(await generateLease(bookingId))
+      setError(null)
       notifySuccess('Lease agreement generated!')
     } catch (err) {
-      notifyError(err.response?.data?.message || 'Failed to generate lease')
+      notifyError(errorMessage(err, 'Failed to generate lease'))
     } finally { setGenerating(false) }
   }
 
@@ -44,32 +39,30 @@ export default function LeaseAgreementPage() {
     if (!window.confirm('By clicking Sign, you are digitally signing this lease agreement. Continue?')) return
     setSigning(true)
     try {
-      const r = await api.patch(`/leases/booking/${bookingId}/sign`)
-      setLease(r.data.data)
+      setLease(await signLease(bookingId))
       notifySuccess('Lease signed successfully!')
     } catch (err) {
-      notifyError(err.response?.data?.message || 'Failed to sign lease')
+      notifyError(errorMessage(err, 'Failed to sign lease'))
     } finally { setSigning(false) }
   }
 
   const handleDownload = async () => {
     setDownloading(true)
     try {
-      const r = await api.get(`/leases/booking/${bookingId}/pdf`, { responseType: 'blob' })
-      const url = URL.createObjectURL(new Blob([r.data], { type: 'application/pdf' }))
+      const url = URL.createObjectURL(await getLeasePdf(bookingId))
       const a   = document.createElement('a')
       a.href = url; a.download = `lease-${bookingId}.pdf`; a.click()
-      URL.revokeObjectURL(url)
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
       notifySuccess('PDF downloaded!')
-    } catch (err) {
-      notifyError('Failed to download PDF. The lease may not be fully signed yet.')
+    } catch {
+      notifyError('Could not download the PDF. Please try again.')
     } finally { setDownloading(false) }
   }
 
   const isSigned = {
-    student:  lease?.studentSigned,
-    landlord: lease?.landlordSigned,
-    both:     lease?.studentSigned && lease?.landlordSigned,
+    student:  lease?.signedByStudent,
+    landlord: lease?.signedByLandlord,
+    both:     lease?.signedByStudent && lease?.signedByLandlord,
   }
 
   const canSign = () => {
@@ -90,7 +83,7 @@ export default function LeaseAgreementPage() {
         </button>
 
         {/* Error: lease not found */}
-        {(error === 'not_found' || !lease) && !loading && (
+        {error === 'not_found' && !lease && (
           <div className="lease-card animate-fade-up">
             <div className="lease-header text-center">
               <i className="bi bi-file-earmark-text-fill d-block mb-3" style={{ fontSize: '2.5rem', opacity: 0.7 }} />
@@ -98,9 +91,9 @@ export default function LeaseAgreementPage() {
             </div>
             <div style={{ padding: '2.5rem', textAlign: 'center' }}>
               <p style={{ color: 'var(--text-muted)', marginBottom: '2rem', fontSize: '0.95rem', lineHeight: 1.7 }}>
-                This booking doesn't have a lease agreement yet. {user?.role === 'LANDLORD' ? 'You can generate one now.' : 'The landlord will generate the lease agreement for this booking.'}
+                Once a booking is approved, either side can create its lease. It uses the rent, deposit and dates agreed in the booking.
               </p>
-              {user?.role === 'LANDLORD' && (
+              {user?.role !== 'ADMIN' && (
                 <button id="lease-generate-btn" className="btn-rh btn-rh-primary" style={{ padding: '0.85rem 2rem', fontSize: '1rem' }} onClick={handleGenerate} disabled={generating}>
                   {generating ? <><span className="spinner-border spinner-border-sm me-2" />Generating...</> : <><i className="bi bi-file-earmark-plus-fill me-2" />Generate Lease Agreement</>}
                 </button>
@@ -109,11 +102,11 @@ export default function LeaseAgreementPage() {
           </div>
         )}
 
-        {error === 'error' && (
+        {error && error !== 'not_found' && !lease && (
           <div className="lease-card" style={{ padding: '2.5rem', textAlign: 'center' }}>
             <i className="bi bi-exclamation-triangle d-block mb-3" style={{ fontSize: '2.5rem', color: 'var(--danger)' }} />
             <h4 style={{ color: 'var(--text-main)', fontFamily: 'Outfit', fontWeight: 700 }}>Failed to load lease</h4>
-            <p style={{ color: 'var(--text-muted)', marginBottom: '1.5rem' }}>Please try again or contact support.</p>
+            <p style={{ color: 'var(--text-muted)', marginBottom: '1.5rem' }}>{error}</p>
             <button className="btn-rh btn-rh-primary" onClick={fetchLease}>Retry</button>
           </div>
         )}
@@ -174,7 +167,7 @@ export default function LeaseAgreementPage() {
                   <div style={{ fontSize: '0.78rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.8px', color: 'var(--text-muted)', marginBottom: '0.75rem' }}>
                     <i className="bi bi-file-text me-2" style={{ color: 'var(--primary)' }} />Terms & Conditions
                   </div>
-                  <p style={{ color: 'var(--text-sub)', fontSize: '0.9rem', lineHeight: 1.7, margin: 0 }}>{lease.terms}</p>
+                  <p style={{ color: 'var(--text-sub)', fontSize: '0.9rem', lineHeight: 1.7, margin: 0, whiteSpace: 'pre-line' }}>{lease.terms}</p>
                 </div>
               )}
 
@@ -195,7 +188,7 @@ export default function LeaseAgreementPage() {
                             <i className="bi bi-patch-check-fill" style={{ fontSize: '1.75rem', color: 'var(--success)', marginBottom: '0.5rem' }} />
                             <div style={{ fontFamily: 'Outfit', fontWeight: 800, color: 'var(--success)', fontSize: '1rem' }}>Signed</div>
                             <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
-                              {party.name} · {party.signedAt ? new Date(party.signedAt).toLocaleDateString() : 'Today'}
+                              {party.name} · {party.signedAt ? new Date(party.signedAt).toLocaleString() : ''}
                             </div>
                           </>
                         ) : (
