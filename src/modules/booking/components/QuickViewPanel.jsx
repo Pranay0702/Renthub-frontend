@@ -1,44 +1,50 @@
 import React, { useState, useEffect, useRef } from 'react'
-import { notifySuccess, notifyError, notifyInfo } from '@/shared/utils/toast'
+import { createPortal } from 'react-dom'
+import { notifyError } from '@/shared/utils/toast'
 import { useAuth } from '@/modules/auth/context/AuthContext'
-import api from '@/api/axios'
-import { findConversationId, loadConversationThread } from '@/shared/utils/messaging'
+import { errorMessage } from '@/api/axios'
+import { findThread, sendMessage } from '@/services/messageService'
+import { bookingStatus } from '@/shared/utils/bookingStatus'
+import { initials } from '@/shared/utils/format'
 
-const statusColor = s => ({ APPROVED: '#059669', PENDING: '#d97706', REJECTED: '#dc2626', CANCELLED: '#94a3b8' }[s] || '#94a3b8')
-const statusBg = s => ({ APPROVED: 'success', PENDING: 'warning', REJECTED: 'danger', CANCELLED: 'secondary' }[s] || 'secondary')
-
-export default function QuickViewPanel({ booking, onClose, onApprove, onReject, onVacateNotice, updatingId }) {
+export default function QuickViewPanel({ booking, landlord, onClose, onApprove, onReject, onVacateNotice, updatingId }) {
   const { user } = useAuth()
   const [thread, setThread] = useState([])
   const [newMsg, setNewMsg] = useState('')
   const [sending, setSending] = useState(false)
   const bottomRef = useRef()
 
-  useEffect(() => {
-    if (!booking) { setThread([]); return }
-    findConversationId(api, booking.propertyId, booking.studentId, user?.role)
-      .then(id => id ? loadConversationThread(api, id) : [])
-      .then(setThread)
-      .catch(() => setThread([]))
-  }, [booking?.id, booking?.propertyId, booking?.studentId, user?.role])
+  const otherUserId = landlord ? booking?.studentId : booking?.landlordId
+  const otherName = landlord ? booking?.studentName : booking?.landlordName
+  const propertyId = booking?.propertyId
 
-  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [thread])
+  // The parent gives this panel a new key per booking, so the thread always starts empty.
+  useEffect(() => {
+    if (!propertyId || !otherUserId) return
+    let current = true
+    findThread(otherUserId, propertyId)
+      .then(messages => { if (current) setThread(messages) })
+      .catch(() => {})
+    return () => { current = false }
+  }, [propertyId, otherUserId])
+
+  useEffect(() => { if (thread.length) bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }) }, [thread])
 
   const handleSend = async (e) => {
     e.preventDefault()
     if (!newMsg.trim() || !booking) return
     setSending(true)
     try {
-      const r = await api.post('/messages', { receiverId: booking.studentId, propertyId: booking.propertyId, content: newMsg.trim() })
-      setThread(p => [...p, r.data.data])
+      const sent = await sendMessage(otherUserId, propertyId, newMsg.trim())
+      setThread(p => [...p, sent])
       setNewMsg('')
-    } catch { notifyError('Failed to send') } finally { setSending(false) }
+    } catch (err) { notifyError(errorMessage(err, 'Failed to send')) } finally { setSending(false) }
   }
 
-  const open = !!booking
-  const initials = (booking?.studentName || 'S').split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2)
+  if (!booking) return null
 
-  return (
+  // Rendered on the body: inside the animated page, "fixed" would follow the page instead of the screen
+  return createPortal(
     <>
       {/* Backdrop */}
       <div onClick={onClose} style={{
@@ -47,32 +53,29 @@ export default function QuickViewPanel({ booking, onClose, onApprove, onReject, 
         backdropFilter: 'blur(5px)',
         WebkitBackdropFilter: 'blur(5px)',
         zIndex: 1040,
-        opacity: open ? 1 : 0, pointerEvents: open ? 'auto' : 'none', transition: 'opacity 0.3s'
       }} />
 
       {/* Drawer */}
-      <div style={{
+      <div className="drawer-in" style={{
         position: 'fixed', top: 0, right: 0, height: '100vh', width: 440, maxWidth: '95vw',
         background: 'var(--bg-surface)', zIndex: 1050, boxShadow: '-8px 0 40px rgba(0,0,0,0.4)',
-        transform: open ? 'translateX(0)' : 'translateX(110%)', transition: 'transform 0.35s cubic-bezier(0.4,0,0.2,1)',
         display: 'flex', flexDirection: 'column', overflow: 'hidden',
         border: '1px solid var(--border-subtle)',
       }}>
-        {booking && <>
           {/* Header */}
           <div className="px-4 py-3 border-bottom d-flex align-items-center justify-content-between" style={{ flexShrink: 0 }}>
             <div>
               <div className="fw-bolder" style={{ fontFamily: 'Outfit', color: 'var(--secondary)', fontSize: '1rem' }}>Quick View</div>
               <div className="text-muted" style={{ fontSize: '0.82rem' }}>{booking.propertyTitle}</div>
             </div>
-            <button onClick={onClose} style={{ background: 'none', border: 'none', fontSize: '1.2rem', color: '#64748b', cursor: 'pointer' }}>
+            <button onClick={onClose} aria-label="Close" style={{ background: 'none', border: 'none', fontSize: '1.2rem', color: '#64748b', cursor: 'pointer' }}>
               <i className="bi bi-x-lg" />
             </button>
           </div>
 
           {/* Property block */}
           <div style={{ padding: '1rem 1.25rem', borderBottom: '1px solid var(--border-subtle)', background: 'var(--bg-elevated)', flexShrink: 0 }}>
-            <span className={`badge bg-${statusBg(booking.status)} rounded-pill px-3 mb-2`}>{booking.status}</span>
+            <span className={`badge bg-${bookingStatus(booking.status).badge} rounded-pill px-3 mb-2`}>{bookingStatus(booking.status).label}</span>
             <h5 className="fw-bolder mb-3" style={{ fontFamily: 'Outfit', color: 'var(--secondary)', fontSize: '1.1rem' }}>{booking.propertyTitle}</h5>
             <div className="d-flex flex-column gap-2">
               <div>
@@ -111,13 +114,13 @@ export default function QuickViewPanel({ booking, onClose, onApprove, onReject, 
                 Vacate by <strong>{booking.activeNotice.vacateDate}</strong> — {booking.activeNotice.message}
               </div>
             )}
-            {(booking.status === 'CONFIRMED' || booking.status === 'APPROVED') && !booking.activeNotice && onVacateNotice && (
+            {landlord && booking.status === 'CONFIRMED' && !booking.activeNotice && (
               <button type="button" className="btn btn-outline-warning rounded-pill fw-bold w-100 mt-3"
                 onClick={() => onVacateNotice(booking)}>
                 <i className="bi bi-envelope-exclamation me-1" /> Issue vacate notice
               </button>
             )}
-            {booking.status === 'PENDING' && (
+            {landlord && booking.status === 'PENDING' && (
               <div className="d-flex gap-2 mt-3">
                 <button className="btn btn-success rounded-pill fw-bold flex-fill" disabled={updatingId === booking.id}
                   onClick={() => onApprove(booking.id)}>
@@ -135,12 +138,12 @@ export default function QuickViewPanel({ booking, onClose, onApprove, onReject, 
           <div className="px-4 py-3 border-bottom d-flex align-items-center gap-3" style={{ flexShrink: 0 }}>
             <div className="rounded-circle text-white fw-bolder d-flex align-items-center justify-content-center flex-shrink-0"
               style={{ width: 48, height: 48, background: 'linear-gradient(135deg,var(--primary),#6366f1)', fontFamily: 'Outfit', fontSize: '1rem' }}>
-              {initials}
+              {initials(otherName)}
             </div>
             <div>
-              <div className="fw-bold" style={{ fontFamily: 'Outfit', color: 'var(--secondary)' }}>{booking.studentName}</div>
-              {booking.studentPhone && <div className="text-muted" style={{ fontSize: '0.83rem' }}><i className="bi bi-telephone-fill me-1 text-primary" />{booking.studentPhone}</div>}
-              <div className="text-muted" style={{ fontSize: '0.8rem' }}>Student Applicant</div>
+              <div className="fw-bold" style={{ fontFamily: 'Outfit', color: 'var(--secondary)' }}>{otherName}</div>
+              {landlord && booking.studentPhone && <div className="text-muted" style={{ fontSize: '0.83rem' }}><i className="bi bi-telephone-fill me-1 text-primary" />{booking.studentPhone}</div>}
+              <div className="text-muted" style={{ fontSize: '0.8rem' }}>{landlord ? 'Student applicant' : 'Landlord'}</div>
             </div>
           </div>
 
@@ -156,7 +159,7 @@ export default function QuickViewPanel({ booking, onClose, onApprove, onReject, 
           {/* Chat header */}
           <div className="px-4 py-2 border-bottom d-flex align-items-center gap-2" style={{ flexShrink: 0, background: 'var(--bg-main)' }}>
             <i className="bi bi-chat-dots-fill text-primary" />
-            <span className="fw-bold" style={{ fontSize: '0.88rem', color: 'var(--secondary)' }}>Chat with Student</span>
+            <span className="fw-bold" style={{ fontSize: '0.88rem', color: 'var(--secondary)' }}>Chat with {landlord ? 'student' : 'landlord'}</span>
           </div>
 
           {/* Thread */}
@@ -197,8 +200,8 @@ export default function QuickViewPanel({ booking, onClose, onApprove, onReject, 
               {sending ? <span className="spinner-border spinner-border-sm" /> : <i className="bi bi-send-fill" style={{ fontSize: '0.85rem' }} />}
             </button>
           </form>
-        </>}
       </div>
-    </>
+    </>,
+    document.body
   )
 }

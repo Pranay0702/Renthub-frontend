@@ -1,32 +1,25 @@
 import React, { useState } from 'react'
-import api from '@/api/axios'
-import { notifySuccess, notifyError, notifyInfo } from '@/shared/utils/toast'
+import { errorMessage } from '@/api/axios'
+import { sendTenancyNotice } from '@/services/bookingService'
+import { daysFromToday } from '@/shared/utils/dates'
+import { notifySuccess, notifyError } from '@/shared/utils/toast'
 
 export default function TenancyNoticeModal({ booking, onClose, onSuccess }) {
   const [noticeDays, setNoticeDays] = useState(14)
   const [message, setMessage] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
-  const vacatePreview = () => {
-    const d = new Date()
-    d.setDate(d.getDate() + Number(noticeDays))
-    return d.toISOString().split('T')[0]
-  }
-
   const handleSubmit = async (e) => {
     e.preventDefault()
     if (!message.trim()) return notifyError('Please include a message for the student')
     setSubmitting(true)
     try {
-      await api.post(`/bookings/${booking.id}/tenancy-notice`, {
-        message: message.trim(),
-        noticeDays: Number(noticeDays),
-      })
+      await sendTenancyNotice(booking.id, message.trim(), Number(noticeDays))
       notifySuccess('Vacate notice sent to student')
       onSuccess?.()
       onClose()
     } catch (err) {
-      notifyError(err.response?.data?.message || 'Failed to send notice')
+      notifyError(errorMessage(err, 'Failed to send notice'))
     } finally {
       setSubmitting(false)
     }
@@ -46,7 +39,7 @@ export default function TenancyNoticeModal({ booking, onClose, onSuccess }) {
             onChange={e => setNoticeDays(e.target.value)} />
           <div className="d-flex justify-content-between small text-muted mb-3">
             <span>7 days min</span>
-            <span className="fw-bold text-primary">{noticeDays} days — vacate by {vacatePreview()}</span>
+            <span className="fw-bold text-primary">{noticeDays} days — vacate by {daysFromToday(Number(noticeDays))}</span>
             <span>30 days max</span>
           </div>
           <label className="form-label small fw-bold">Message to student</label>
