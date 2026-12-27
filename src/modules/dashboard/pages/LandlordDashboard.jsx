@@ -2,10 +2,12 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { notifySuccess, notifyError } from '@/shared/utils/toast'
 import ActivityChart from '@/modules/dashboard/components/ActivityChart'
+import UpcomingVisits from '@/modules/visits/components/UpcomingVisits'
 import Avatar from '@/shared/components/Avatar'
 import { errorMessage, smallImage } from '@/api/axios'
 import { deleteProperty, getMyProperties } from '@/services/propertyService'
 import { getLandlordBookings, setBookingStatus } from '@/services/bookingService'
+import { getLandlordVisits } from '@/services/visitService'
 import { getLandlordAnalytics } from '@/services/analyticsService'
 import { BOOKING_STATUSES, bookingStatus } from '@/shared/utils/bookingStatus'
 import { getListingStatusLabel, getListingStatusStyle } from '@/shared/utils/listingStatus'
@@ -23,6 +25,7 @@ export default function LandlordDashboard() {
   const navigate   = useNavigate()
   const [properties, setProperties] = useState([])
   const [requests, setRequests]     = useState([])
+  const [visits, setVisits]         = useState([])
   const [analytics, setAnalytics]   = useState(null)
   const [loading, setLoading]       = useState(true)
 
@@ -33,7 +36,7 @@ export default function LandlordDashboard() {
   const loadRequests = useCallback(() => getLandlordBookings().then(setRequests), [])
 
   useEffect(() => {
-    Promise.all([loadAnalytics(), loadProperties(), loadRequests()])
+    Promise.all([loadAnalytics(), loadProperties(), loadRequests(), getLandlordVisits().then(setVisits)])
       .catch(err => notifyError(errorMessage(err, 'Some of your dashboard could not be loaded')))
       .finally(() => setLoading(false))
   }, [loadAnalytics, loadProperties, loadRequests])
@@ -94,6 +97,8 @@ export default function LandlordDashboard() {
         </div>
         <Link to="/landlord/properties/new" className="btn-rh btn-rh-primary" id="dash-add-property"><i className="bi bi-plus-lg" />Add Listing</Link>
       </header>
+
+      <UpcomingVisits visits={visits} landlord />
 
       <div className="stats">
         {[['Active listings', `${analytics?.activeListings ?? 0} of ${analytics?.totalProperties ?? properties.length}`, 'kpi-props'],

@@ -11,6 +11,8 @@ import { getNotifications } from '@/services/notificationService'
 import { notificationRoute, notificationStyle } from '@/shared/utils/notifications'
 import { formatDay, greeting, timeAgo } from '@/shared/utils/dates'
 import { useAuth } from '@/modules/auth/context/AuthContext'
+import UpcomingVisits from '@/modules/visits/components/UpcomingVisits'
+import { getMyVisits } from '@/services/visitService'
 import { mapFavorite } from '@/shared/utils/favorites'
 import { bookingStatus, isActiveBooking } from '@/shared/utils/bookingStatus'
 import PropertyCard from '@/modules/property/components/PropertyCard'
@@ -33,6 +35,7 @@ export default function StudentDashboard() {
   const [favorites, setFavorites]       = useState([])
   const [recommended, setRecommended]   = useState([])
   const [analytics, setAnalytics]       = useState(null)
+  const [visits, setVisits]             = useState([])
   const [unread, setUnread]             = useState(0)
   const [notifications, setNotifications] = useState([])
   const [loading, setLoading]           = useState(true)
@@ -41,6 +44,7 @@ export default function StudentDashboard() {
     // Each part loads on its own, so one failing request does not empty the dashboard
     Promise.allSettled([
       getMyBookings().then(setBookings),
+      getMyVisits().then(setVisits),
       getUnreadMessageCount().then(setUnread),
       getFavorites().then(list => setFavorites(list.map(mapFavorite))),
       getStudentAnalytics().then(setAnalytics),
@@ -116,6 +120,8 @@ export default function StudentDashboard() {
           </div>
         </section>
       )}
+
+      <UpcomingVisits visits={visits} />
 
       <div className="stats">
         {[['Requests sent', bookings.length, '/student/bookings', 'kpi-apps'], ['Waiting for an answer', pending, '/student/bookings', 'kpi-pending'],

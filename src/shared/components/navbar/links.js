@@ -6,6 +6,7 @@ const LINKS = {
   STUDENT: [
     { to: '/student/dashboard', label: 'Dashboard', icon: 'bi-speedometer2', bar: true },
     { to: '/student/bookings', label: 'Bookings', icon: 'bi-calendar-check', bar: true },
+    { to: '/student/visits', label: 'Visits', icon: 'bi-calendar2-week', bar: true },
     { to: '/messages', label: 'Messages', icon: 'bi-chat-dots-fill', bar: true },
     { to: '/student/favorites', label: 'Saved', icon: 'bi-heart-fill', bar: true },
     { to: '/student/saved-searches', label: 'Saved Searches', icon: 'bi-bell' },
@@ -15,6 +16,7 @@ const LINKS = {
   LANDLORD: [
     { to: '/landlord/dashboard', label: 'Dashboard', icon: 'bi-speedometer2', bar: true },
     { to: '/landlord/bookings', label: 'Requests', icon: 'bi-calendar-check', bar: true },
+    { to: '/landlord/visits', label: 'Visits', icon: 'bi-calendar2-week', bar: true },
     { to: '/landlord/payments', label: 'Payments', icon: 'bi-credit-card', bar: true },
     { to: '/messages', label: 'Messages', icon: 'bi-chat-dots-fill', bar: true },
     { to: '/landlord/properties/new', label: 'Add Property', icon: 'bi-plus-circle-fill' },

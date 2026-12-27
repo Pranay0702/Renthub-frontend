@@ -27,6 +27,7 @@ const BookingsPage = lazy(() => import('./modules/booking/pages/BookingsPage'))
 const MessagesPage = lazy(() => import('./modules/messaging/pages/MessagesPage'))
 const ProfilePage = lazy(() => import('./modules/profile/pages/ProfilePage'))
 const FavoritesPage = lazy(() => import('./modules/favorites/pages/FavoritesPage'))
+const VisitsPage = lazy(() => import('./modules/visits/pages/VisitsPage'))
 const SavedSearchesPage = lazy(() => import('./modules/favorites/pages/SavedSearchesPage'))
 const NotificationsPage = lazy(() => import('./modules/notifications/pages/NotificationsPage'))
 const ForgotPasswordPage = lazy(() => import('./modules/auth/pages/ForgotPasswordPage'))
@@ -92,6 +93,7 @@ function AppRoutes() {
           <Route path="/student/dashboard" element={page(<StudentDashboard />, 'STUDENT')} />
           <Route path="/student/bookings" element={page(<BookingsPage />, 'STUDENT')} />
           <Route path="/student/favorites" element={page(<FavoritesPage />, 'STUDENT')} />
+          <Route path="/student/visits" element={page(<VisitsPage />, 'STUDENT')} />
           <Route path="/student/saved-searches" element={page(<SavedSearchesPage />, 'STUDENT')} />
           <Route path="/student/payments" element={page(<PaymentsPage />, 'STUDENT')} />
           <Route path="/student/roommates" element={page(<RoommatePage />, 'STUDENT')} />
@@ -104,6 +106,7 @@ function AppRoutes() {
           <Route path="/landlord/properties/new" element={page(<AddPropertyPage />, 'LANDLORD')} />
           <Route path="/landlord/properties/:id/edit" element={page(<AddPropertyPage />, 'LANDLORD')} />
           <Route path="/landlord/bookings" element={page(<BookingsPage landlord />, 'LANDLORD')} />
+          <Route path="/landlord/visits" element={page(<VisitsPage landlord />, 'LANDLORD')} />
           <Route path="/landlord/payments" element={page(<PaymentsPage landlord />, 'LANDLORD')} />
 
           {/* Admin Routes */}
