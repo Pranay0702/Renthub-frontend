@@ -2,7 +2,7 @@ import React from 'react'
 import Dialog from './Dialog'
 
 /** Asks before doing something. `variant` is "primary" or "danger". */
-export default function ConfirmDialog({ open, title, message, confirmLabel = 'Confirm', cancelLabel = 'Cancel', variant = 'primary', loading = false, onConfirm, onCancel, children }) {
+export default function ConfirmDialog({ open, title, message, confirmLabel = 'Confirm', cancelLabel = 'Go back', variant = 'primary', loading = false, onConfirm, onCancel, children }) {
   if (!open) return null
   return (
     <Dialog title={title} onClose={onCancel} busy={loading}>

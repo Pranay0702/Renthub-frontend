@@ -103,7 +103,7 @@ export function filterChips(filters, colleges, amenityList) {
       icon: 'bi-mortarboard', clear: { collegeId: '' },
     },
     (filters.minPrice || filters.maxPrice) && {
-      text: filters.maxPrice ? `${rupees(filters.minPrice)} to ${rupees(filters.maxPrice)}` : `From ${rupees(filters.minPrice)}`,
+      text: !filters.maxPrice ? `From ${rupees(filters.minPrice)}` : !filters.minPrice ? `Up to ${rupees(filters.maxPrice)}` : `${rupees(filters.minPrice)} to ${rupees(filters.maxPrice)}`,
       clear: { minPrice: '', maxPrice: '' },
     },
     filters.minBedrooms && { text: `${filters.minBedrooms}+ bedrooms`, clear: { minBedrooms: '' } },

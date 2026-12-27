@@ -7,10 +7,12 @@ import Viewer360 from '@/modules/property/components/Viewer360'
 import PropertyCard from '@/modules/property/components/PropertyCard'
 import PhotoGallery from '@/modules/property/components/PhotoGallery'
 import ReviewSection from '@/modules/property/components/ReviewSection'
+import VisitTimeDialog from '@/modules/visits/components/VisitTimeDialog'
 import MessageLandlord from '@/modules/property/components/MessageLandlord'
 import { errorMessage, getFullImageUrl } from '@/api/axios'
 import * as propertyService from '@/services/propertyService'
 import { createBooking } from '@/services/bookingService'
+import { requestVisit } from '@/services/visitService'
 import { findThread } from '@/services/messageService'
 import Avatar from '@/shared/components/Avatar'
 import ReportModal from '@/shared/components/ReportModal'
@@ -83,6 +85,7 @@ export default function PropertyDetailPage() {
    const [thread, setThread] = useState([])
    const [collegeDistances, setCollegeDistances] = useState([])
    const viewRecordedRef = useRef(false)
+   const [showVisit, setShowVisit] = useState(false)
    const [showReport, setShowReport] = useState(false)
    const isOwner = isLandlord() && property?.landlordId === user?.id
    const showStudentActions = !isLandlord() && !isAdmin()
@@ -127,6 +130,12 @@ export default function PropertyDetailPage() {
    const handleOpenMsg = () => {
       if (!user) return goToLogin()
       setShowMsgModal(true)
+   }
+
+   const handleVisit = async (visitAt, note) => {
+      await requestVisit(property.id, visitAt, note)
+      notifySuccess('Visit requested. The landlord will answer soon.')
+      navigate('/student/visits')
    }
 
    const handleSave = () => (user ? toggle(property.id) : goToLogin())
@@ -324,6 +333,9 @@ export default function PropertyDetailPage() {
                            <p className="form-hint text-center">You pay nothing until the landlord approves.</p>
                         </form>
                      )}
+                     {showStudentActions && !full && (
+                        <button type="button" id="btn-book-visit" className="btn-rh btn-rh-outline w-100 mt-3" onClick={() => setShowVisit(true)}><i className="bi bi-calendar2-week" />Book a visit first</button>
+                     )}
                      {showStudentActions && full && <p className="muted mb-0">Every room is taken right now. Save this home to find it again later.</p>}
                      {isAdmin() && <p className="muted mb-0">You are viewing this as an administrator.</p>}
 
@@ -350,6 +362,10 @@ export default function PropertyDetailPage() {
 
          {showMsgModal && <MessageLandlord property={property} thread={thread} setThread={setThread} userId={user.id} onClose={() => setShowMsgModal(false)} />}
          <Viewer360 images={tours} isOpen={show360Modal} onClose={() => setShow360Modal(false)} />
+         {showVisit && (
+            <VisitTimeDialog title="Book a visit" submitLabel="Ask for this time" intro={`${property.landlordName} can accept, or suggest another time. All times are in Nepal time.`}
+               notePlaceholder="For example: I will come with a friend" onSubmit={handleVisit} onClose={() => setShowVisit(false)} />
+         )}
          {showReport && <ReportModal propertyId={property.id} propertyTitle={property.title} onClose={() => setShowReport(false)} />}
       </div>
    )

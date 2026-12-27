@@ -17,6 +17,7 @@ const TYPES = {
   PAYMENT_DUE:           { icon: 'bi-calendar-event-fill',     color: '#d97706', bg: '#fef3c7' },
   LEASE_SIGNED:          { icon: 'bi-pen-fill',                color: '#0f766e', bg: '#e0f0ed' },
   NEW_MATCHES:           { icon: 'bi-house-heart-fill',        color: '#0f766e', bg: '#e0f0ed' },
+  VISIT:                 { icon: 'bi-calendar2-week-fill',     color: '#0f766e', bg: '#e0f0ed' },
   ACCOUNT_STATUS:        { icon: 'bi-person-fill-gear',        color: '#475569', bg: '#e2e8f0' },
 }
 
@@ -27,6 +28,7 @@ export const notificationRoute = (type = '', role) => {
   const area = role === 'LANDLORD' ? '/landlord' : '/student'
   if (type.startsWith('BOOKING') || type.startsWith('TENANCY') || type === 'LEASE_SIGNED' || type === 'PAYMENT_DUE') return `${area}/bookings`
   if (type.startsWith('PAYMENT')) return `${area}/payments`
+  if (type === 'VISIT') return `${area}/visits`
   if (type === 'NEW_MATCHES') return '/student/saved-searches'
   if (type === 'NEW_MESSAGE') return '/messages'
   if (type.startsWith('VERIFICATION')) return role === 'ADMIN' ? '/admin/dashboard' : '/profile?tab=verification'
