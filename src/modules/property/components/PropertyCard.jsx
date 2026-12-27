@@ -17,10 +17,10 @@ export default function PropertyCard({ property }) {
     if (user) toggle(property.id)
     else navigate('/login')
   }
-  const primaryImage   = property.images?.find(i => i.isPrimary || i.primary || i.cover) || property.images?.[0]
-  const has360         = property.tours360?.length > 0 || property.images?.some(i => i.is360)
+  const primaryImage   = property.images?.find(i => i.cover) || property.images?.[0]
+  const has360         = property.tours360?.length > 0
   const isVerified     = property.landlordVerified === true
-  const bathrooms = property.bathrooms ?? property.bathroomCount
+  const bathrooms = property.bathrooms
   const facts = [
     property.bedrooms != null && `${property.bedrooms} bed`,
     bathrooms != null && `${bathrooms} bath`,
@@ -36,7 +36,7 @@ export default function PropertyCard({ property }) {
           className="property-card-img"
           loading="lazy"
         />
-        <span className="badge-type">{(property.propertyType || property.type)?.toLowerCase().replace(/\b\w/g, c => c.toUpperCase())}</span>
+        <span className="badge-type">{property.propertyType?.toLowerCase().replace(/\b\w/g, c => c.toUpperCase())}</span>
         {has360 && (
           <span className="badge-360">
             360° tour
@@ -60,7 +60,7 @@ export default function PropertyCard({ property }) {
 
       <div className="property-card-body">
         <div className="property-card-title" title={property.title}>{property.title}</div>
-        <div className="property-card-place">{addressLine(property.address || property.area, property.city)}</div>
+        <div className="property-card-place">{addressLine(property.address || property.district, property.city)}</div>
         <div className="property-card-facts">{facts.join(' · ')}</div>
         {property.recommendationReason && <div className="property-card-facts" style={{ color: 'var(--primary)' }}>{property.recommendationReason}</div>}
         <div className="property-card-foot">

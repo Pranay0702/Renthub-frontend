@@ -17,13 +17,14 @@ Web app for RentHub, a rental platform for students in Nepal. Students search fo
 
 **Students**
 - Search by filters, by college, or by moving the map, with rents shown on the pins
-- 360° virtual tours
-- Booking requests, lease signing and monthly rent by eSewa or cash
+- Saved searches, with an alert when a new home matches
+- 360° virtual tours, and visits in person booked online
+- Booking requests, lease signing and monthly rent by eSewa, Khalti or cash
 - Saved homes, recommendations and roommate matching
 
 **Landlords**
 - Listings with photos, tours, video, rooms and house rules
-- Booking requests, tenants, vacate notices and payments
+- Visit and booking requests, tenants, vacate notices and payments
 - Dashboard with views, requests and income
 
 **Administrators**
@@ -50,6 +51,10 @@ The people, listings and payments shown are sample data.
 | Booking request | Saved homes |
 |---|---|
 | ![Booking request](docs/images/booking-form.jpg) | ![Saved homes](docs/images/favorites.jpg) |
+
+| Visits | Saved searches |
+|---|---|
+| ![Visits](docs/images/visits.jpg) | ![Saved searches](docs/images/saved-searches.jpg) |
 
 ### Living there
 
@@ -79,9 +84,9 @@ The people, listings and payments shown are sample data.
 |---|---|
 | ![Booking requests](docs/images/landlord-bookings.jpg) | ![Payments received](docs/images/landlord-payments.jpg) |
 
-| New listing | Get started |
+| Visit requests | New listing |
 |---|---|
-| ![New listing](docs/images/listing-form.jpg) | ![Get started](docs/images/get-started.jpg) |
+| ![Visit requests](docs/images/landlord-visits.jpg) | ![New listing](docs/images/listing-form.jpg) |
 
 ### Administrators
 
@@ -95,9 +100,9 @@ The people, listings and payments shown are sample data.
 
 ### Accounts
 
-| Log in | Register |
-|---|---|
-| ![Log in](docs/images/login.jpg) | ![Register](docs/images/register.jpg) |
+| Get started | Log in | Register |
+|---|---|---|
+| ![Get started](docs/images/get-started.jpg) | ![Log in](docs/images/login.jpg) | ![Register](docs/images/register.jpg) |
 
 ### On a phone
 
@@ -132,6 +137,10 @@ Each page started as a wireframe, then became a Figma design, and then the finis
 ```mermaid
 flowchart TB
     A[Search] --> B[Listing and 360° tour]
+    A --> K[Save the search]
+    K -->|New home alert| B
+    B --> V[Visit the home]
+    V --> D
     B --> C[Message the landlord]
     B --> D[Request a booking]
     C --> D
@@ -152,7 +161,9 @@ flowchart TB
     A[Register] --> B[Submit identity document]
     A --> C[Create a listing]
     C --> D[Add photos, tours and rooms]
+    D --> V[Answer visit requests]
     D --> E[Receive requests]
+    V --> E
     E --> F{Decide}
     F -->|Approve| G[Sign the lease]
     F -->|Reject| E
@@ -171,8 +182,8 @@ flowchart TB
     R --> L[Landlord]
     R --> A[Administrator]
     P --> P1["Home<br/>Search<br/>Listing<br/>Log in and register<br/>Password reset"]
-    S --> S1["Dashboard<br/>Bookings<br/>Payments<br/>Saved homes<br/>Roommates"]
-    L --> L1["Dashboard<br/>Listing form<br/>Booking requests<br/>Payments"]
+    S --> S1["Dashboard<br/>Bookings<br/>Visits<br/>Payments<br/>Saved homes<br/>Saved searches<br/>Roommates"]
+    L --> L1["Dashboard<br/>Listing form<br/>Booking requests<br/>Visits<br/>Payments"]
     A --> A1["Overview<br/>Verifications<br/>Users<br/>Listings<br/>Bookings<br/>Complaints"]
     S & L --> C["Shared<br/>Messages<br/>Notifications<br/>Profile<br/>Lease"]
 ```
@@ -233,3 +244,11 @@ Both are optional. Put them in a `.env` file, which is not committed.
 | `src/shared` | Components and helpers used by several features |
 | `src/api` | HTTP client and session handling |
 | `src/styles` | Theme |
+| `src/tests` | Tests |
+
+Conventions used throughout:
+
+- A page loads data and holds state. Its parts are in a `components` folder, or one named after the task, next to `pages`
+- Pages never call the API directly, only through `src/services`
+- Dialogs use `shared/components/Dialog`, and questions use `useConfirm()`
+- Run `npm run lint` and `npm test` before each commit. GitHub runs both on every push

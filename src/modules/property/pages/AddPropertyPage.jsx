@@ -1,76 +1,15 @@
-import { useCities } from '@/shared/hooks/useCities'
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
+import React, { useState, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { notifySuccess, notifyError } from '@/shared/utils/toast'
-import { errorMessage, getFullImageUrl, showFallbackImage } from '@/api/axios'
+import { errorMessage } from '@/api/axios'
 import * as propertyService from '@/services/propertyService'
 import PropertyRoomsManager from '@/shared/components/PropertyRoomsManager'
-import RentHubMap from '@/shared/components/RentHubMap'
-import { FURNISHING, GENDER_PREFERENCES, PROPERTY_TYPES } from '@/shared/utils/constants'
-import { titleCase } from '@/shared/utils/format'
-
-const MAX_IMAGES = 20
-const MAX_UPLOAD_MB = 30
-const GEOCODER = 'https://nominatim.openstreetmap.org'
-const EMPTY_FORM = {
-  title: '', description: '', type: 'ROOM',
-  pricePerMonth: '', securityDeposit: '', address: '', city: '', district: '',
-  bedrooms: '', bathrooms: '', areaSqFt: '',
-  furnishingStatus: 'UNFURNISHED', genderPreference: 'ANY', rules: '',
-}
-
-/** The map service says "Kathmandu Metropolitan City"; listings and search use "Kathmandu". */
-const cityName = (addr, cities, fallback) => {
-  const found = addr.city || addr.town || addr.village
-  return cities.find(c => found?.toLowerCase().includes(c.toLowerCase())) || found || fallback
-}
-
-const validate = (form, imageCount) => {
-  const errors = {}
-  if (!form.title.trim()) errors.title = 'Give your listing a title'
-  if (!(Number(form.pricePerMonth) > 0)) errors.pricePerMonth = 'Enter a monthly rent above 0'
-  if (form.securityDeposit !== '' && Number(form.securityDeposit) < 0) errors.securityDeposit = 'The deposit cannot be negative'
-  if (!form.address.trim()) errors.address = 'Enter the street address'
-  if (!form.city.trim()) errors.city = 'Enter the city'
-  if (!form.district.trim()) errors.district = 'Enter the area or district'
-  if (!(Number(form.bedrooms) >= 1)) errors.bedrooms = 'Enter at least 1'
-  if (form.bathrooms !== '' && Number(form.bathrooms) < 1) errors.bathrooms = 'Enter at least 1, or leave this empty'
-  if (form.areaSqFt !== '' && Number(form.areaSqFt) < 1) errors.areaSqFt = 'Enter at least 1, or leave this empty'
-  if (imageCount === 0) errors.images = 'Add at least one photo'
-  if (imageCount > MAX_IMAGES) errors.images = `A listing can have at most ${MAX_IMAGES} photos`
-  return errors
-}
-
-const numberOrNull = (v) => (v === '' ? null : Number(v))
-
-/** Object URLs for files the user picked but has not uploaded yet. */
-const usePreviews = (files) => {
-  const urls = useMemo(() => files.map(f => URL.createObjectURL(f)), [files])
-  useEffect(() => () => urls.forEach(u => URL.revokeObjectURL(u)), [urls])
-  return urls
-}
-
-function FieldError({ message }) {
-  return message ? <div className="text-danger small mt-1" role="alert"><i className="bi bi-exclamation-circle me-1" />{message}</div> : null
-}
-
-function Thumb({ src, label, onRemove, onCover, isCover }) {
-  return (
-    <div className="position-relative" style={{ width: 120, height: 100, borderRadius: 'var(--radius-md)', overflow: 'hidden' }}>
-      <img src={src} alt={label} className="w-100 h-100 object-fit-cover" onError={showFallbackImage} />
-      <button type="button" onClick={onRemove} aria-label={`Remove ${label}`} title="Remove"
-        className="btn btn-danger btn-sm position-absolute top-0 end-0 m-1 rounded-circle p-0" style={{ width: 24, height: 24, lineHeight: 1 }}>
-        <i className="bi bi-x" />
-      </button>
-      {isCover && <span className="badge bg-primary position-absolute bottom-0 start-0 m-1">Cover</span>}
-      {onCover && !isCover && (
-        <button type="button" onClick={onCover} className="btn btn-light btn-sm position-absolute bottom-0 start-0 m-1 py-0 px-2" style={{ fontSize: '0.84rem' }}>
-          Make cover
-        </button>
-      )}
-    </div>
-  )
-}
+import { useCities } from '@/shared/hooks/useCities'
+import { notifySuccess, notifyError } from '@/shared/utils/toast'
+import BasicsSection from '../listing-form/BasicsSection'
+import DetailsSection from '../listing-form/DetailsSection'
+import LocationSection from '../listing-form/LocationSection'
+import MediaSection from '../listing-form/MediaSection'
+import { EMPTY_FORM, toForm, toPayload, validate } from '../listing-form/listingForm'
 
 export default function AddPropertyPage() {
   const cities = useCities().map(c => c.name)
@@ -90,16 +29,12 @@ export default function AddPropertyPage() {
   const [amenityList, setAmenityList] = useState([])
   const [amenityIds, setAmenityIds] = useState([])
   const [location, setLocation] = useState({ lat: 27.7172, lng: 85.3240 })
-  const imagePreviews = usePreviews(images)
-  const tourPreviews = usePreviews(tours)
 
   const errors = submitted ? validate(form, media.images.length + images.length) : {}
-  const invalid = (name) => (errors[name] ? 'is-invalid' : '')
-
   useEffect(() => { propertyService.getAmenities().then(setAmenityList).catch(() => {}) }, [])
 
   const showMedia = (p) => setMedia({
-    images: (p.images || []).filter(i => !i.is360),
+    images: p.images || [],
     tours: p.tours360 || [],
     videos: p.videos || [],
   })
@@ -108,22 +43,7 @@ export default function AddPropertyPage() {
     if (!isEdit) return
     propertyService.getProperty(id)
       .then(p => {
-        setForm({
-          title: p.title || '',
-          description: p.description || '',
-          type: p.propertyType || 'ROOM',
-          pricePerMonth: p.pricePerMonth ?? '',
-          securityDeposit: p.securityDeposit ?? '',
-          address: p.address || '',
-          city: p.city || '',
-          district: p.district || '',
-          bedrooms: p.bedrooms ?? '',
-          bathrooms: p.bathrooms ?? '',
-          areaSqFt: p.areaSqFt ?? '',
-          furnishingStatus: p.furnishingStatus || 'UNFURNISHED',
-          genderPreference: p.genderPreference || 'ANY',
-          rules: p.rules || '',
-        })
+        setForm(toForm(p))
         setAmenityIds(p.amenityIds || [])
         if (p.latitude != null && p.longitude != null) setLocation({ lat: Number(p.latitude), lng: Number(p.longitude) })
         showMedia(p)
@@ -132,100 +52,10 @@ export default function AddPropertyPage() {
       .finally(() => setLoading(false))
   }, [id, isEdit, navigate])
 
-  const handleRoomsChange = useCallback((count) => setRoomCount(count), [])
+  const toggleAmenity = (amenityId) =>
+    setAmenityIds(ids => ids.includes(amenityId) ? ids.filter(x => x !== amenityId) : [...ids, amenityId])
 
   const handleChange = e => setForm(p => ({ ...p, [e.target.name]: e.target.value }))
-
-  const pickFiles = (kind, add) => (e) => {
-    const files = Array.from(e.target.files || [])
-    e.target.value = '' // so the same file can be picked again after removing it
-    const usable = files.filter(f => f.type.startsWith(`${kind}/`) && f.size <= MAX_UPLOAD_MB * 1024 * 1024)
-    if (usable.length < files.length) notifyError(`Choose ${kind} files of up to ${MAX_UPLOAD_MB} MB`)
-    if (usable.length) add(usable)
-  }
-
-  const without = (index) => (list) => list.filter((_, i) => i !== index)
-
-  const removeSaved = async (kind, itemId, request) => {
-    if (!window.confirm('Delete this file from your listing?')) return
-    try {
-      await request(id, itemId)
-      setMedia(prev => ({ ...prev, [kind]: prev[kind].filter(m => m.id !== itemId) }))
-    } catch (err) {
-      notifyError(errorMessage(err, 'Could not delete this file'))
-    }
-  }
-
-  const makeCover = async (imageId) => {
-    try {
-      await propertyService.setCoverImage(id, imageId)
-      setMedia(prev => ({ ...prev, images: prev.images.map(i => ({ ...i, cover: i.id === imageId, primary: i.id === imageId })) }))
-      notifySuccess('Cover photo changed')
-    } catch (err) {
-      notifyError(errorMessage(err, 'Could not change the cover photo'))
-    }
-  }
-
-  // ── Address suggestions ─────────────────────────────────────────
-  const [suggestions, setSuggestions] = useState([])
-  const [showSuggestions, setShowSuggestions] = useState(false)
-  const suggestionRef = useRef(null)
-  const searchTimer = useRef(null)
-
-  useEffect(() => {
-    const handleClickOutside = (e) => {
-      if (suggestionRef.current && !suggestionRef.current.contains(e.target)) setShowSuggestions(false)
-    }
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside)
-      clearTimeout(searchTimer.current)
-    }
-  }, [])
-
-  const handleAddressType = (e) => {
-    const query = e.target.value
-    setForm(p => ({ ...p, address: query }))
-    clearTimeout(searchTimer.current)
-    if (query.trim().length < 4) {
-      setSuggestions([])
-      return
-    }
-    // Wait until typing pauses: the free map service allows one request per second
-    const timer = setTimeout(async () => {
-      try {
-        const res = await fetch(`${GEOCODER}/search?format=json&accept-language=en&countrycodes=np&addressdetails=1&limit=5&q=${encodeURIComponent(query)}`)
-        const found = await res.json()
-        if (searchTimer.current !== timer) return // a newer search has started
-        setSuggestions(found)
-        setShowSuggestions(true)
-      } catch { /* suggestions are optional; the address can still be typed by hand */ }
-    }, 1000)
-    searchTimer.current = timer
-  }
-
-  const fillAddress = (name, addr) => setForm(prev => ({
-    ...prev,
-    address: name || addr.road || addr.suburb || prev.address,
-    city: cityName(addr, cities, prev.city),
-    district: addr.suburb || addr.neighbourhood || addr.county || addr.state_district || prev.district,
-  }))
-
-  const selectSuggestion = (s) => {
-    setLocation({ lat: parseFloat(s.lat), lng: parseFloat(s.lon) })
-    fillAddress(s.name || s.display_name.split(',')[0], s.address || {})
-    setSuggestions([])
-    setShowSuggestions(false)
-  }
-
-  const handleMapClick = async (lat, lng) => {
-    setLocation({ lat, lng })
-    try {
-      const res = await fetch(`${GEOCODER}/reverse?format=json&accept-language=en&lat=${lat}&lon=${lng}&addressdetails=1`)
-      const data = await res.json()
-      if (data?.address) fillAddress(data.name, data.address)
-    } catch { /* the pin is set; the address can still be typed by hand */ }
-  }
 
   /** Uploads what was picked. Each finished file leaves the queue, so trying again never uploads it twice. */
   const uploadMedia = async (propertyId) => {
@@ -251,19 +81,7 @@ export default function AddPropertyPage() {
       return
     }
 
-    const payload = {
-      ...form,
-      title: form.title.trim(),
-      pricePerMonth: Number(form.pricePerMonth),
-      securityDeposit: numberOrNull(form.securityDeposit),
-      bedrooms: Number(form.bedrooms),
-      bathrooms: numberOrNull(form.bathrooms),
-      areaSqFt: numberOrNull(form.areaSqFt),
-      latitude: Number(location.lat.toFixed(6)),
-      longitude: Number(location.lng.toFixed(6)),
-      amenityIds,
-    }
-
+    const payload = toPayload(form, location, amenityIds)
     setSaving(true)
     let propertyId = id
     try {
@@ -312,213 +130,19 @@ export default function AddPropertyPage() {
 
       <div>
         <form onSubmit={handleSubmit} noValidate>
-          {/* Basic info */}
-          <h2 className="form-part">The basics</h2>
-          <div className="row g-4 mb-5">
-            <div className="col-12">
-              <label className="form-label" htmlFor="listing-title">Property Title *</label>
-              <input id="listing-title" type="text" className={`form-control ${invalid('title')}`} name="title" value={form.title} onChange={handleChange} required placeholder="e.g. Spacious Sunny Flat near KU" />
-              <FieldError message={errors.title} />
-            </div>
-            <div className="col-md-6">
-              <label className="form-label" htmlFor="listing-type">Property Type *</label>
-              <select id="listing-type" className="form-select" name="type" value={form.type} onChange={handleChange} required>
-                {PROPERTY_TYPES.map(t => <option key={t} value={t}>{titleCase(t)}</option>)}
-              </select>
-            </div>
-            <div className="col-md-6">
-              <label className="form-label" htmlFor="listing-pricePerMonth">Monthly Rent (Rs.) *</label>
-              <div className="position-relative">
-                <span className="position-absolute fw-bold" style={{ left: 16, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }}>Rs.</span>
-                <input id="listing-pricePerMonth" type="number" className={`form-control ps-5 ${invalid('pricePerMonth')}`} name="pricePerMonth" value={form.pricePerMonth} onChange={handleChange} required min="0" placeholder="15000" />
-              </div>
-              <FieldError message={errors.pricePerMonth} />
-            </div>
-            <div className="col-12">
-              <label className="form-label" htmlFor="listing-description">Description</label>
-              <textarea id="listing-description" className="form-control" name="description" value={form.description} onChange={handleChange} rows={5} placeholder="Describe the atmosphere, nearby conveniences, house rules, etc..." />
-            </div>
-          </div>
-
-          {/* Media Uploads */}
-          <h2 className="form-part">Photos and tour</h2>
-          <div className="row g-4 mb-5">
-            <div className="col-12">
-              <label className="form-label" htmlFor="listing-photos">Photos * <span className="text-muted fw-normal">(up to {MAX_IMAGES})</span></label>
-              <input id="listing-photos" type="file" className={`form-control ${invalid('images')}`} accept="image/jpeg,image/png,image/webp" multiple
-                onChange={pickFiles('image', files => setImages(prev => [...prev, ...files]))} />
-              <FieldError message={errors.images} />
-              {(media.images.length > 0 || images.length > 0) && (
-                <div className="d-flex gap-2 mt-3 flex-wrap">
-                  {media.images.map((img, i) => (
-                    <Thumb key={img.id} src={getFullImageUrl(img.imageUrl)} label={`photo ${i + 1}`} isCover={img.cover || img.primary}
-                      onCover={() => makeCover(img.id)} onRemove={() => removeSaved('images', img.id, propertyService.deleteImage)} />
-                  ))}
-                  {imagePreviews.map((src, i) => (
-                    <Thumb key={src} src={src} label={`new photo ${i + 1}`} onRemove={() => setImages(without(i))} />
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="col-12">
-              <label className="form-label" htmlFor="listing-tours">360° virtual tour <span className="text-muted fw-normal">(optional panorama photos, one per room)</span></label>
-              <input id="listing-tours" type="file" className="form-control" accept="image/jpeg,image/png,image/webp" multiple
-                onChange={pickFiles('image', files => setTours(prev => [...prev, ...files]))} />
-              {(media.tours.length > 0 || tours.length > 0) && (
-                <div className="d-flex gap-2 mt-3 flex-wrap">
-                  {media.tours.map((t, i) => (
-                    <Thumb key={t.id} src={getFullImageUrl(t.thumbnailUrl || t.tourUrl)} label={`panorama ${i + 1}`} onRemove={() => removeSaved('tours', t.id, propertyService.deleteTour)} />
-                  ))}
-                  {tourPreviews.map((src, i) => (
-                    <Thumb key={src} src={src} label={`new panorama ${i + 1}`} onRemove={() => setTours(without(i))} />
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="col-12">
-              <label className="form-label" htmlFor="listing-video">Video <span className="text-muted fw-normal">(optional, up to {MAX_UPLOAD_MB} MB)</span></label>
-              <input id="listing-video" type="file" className="form-control" accept="video/mp4,video/webm" onChange={pickFiles('video', files => setVideo(files[0]))} />
-              {video && (
-                <div className="small mt-2">{video.name} <button type="button" className="btn btn-link btn-sm text-danger" onClick={() => setVideo(null)}>Remove</button></div>
-              )}
-              {media.videos.map(v => (
-                <div key={v.id} className="d-flex align-items-end gap-2 mt-3">
-                  <video src={getFullImageUrl(v.videoUrl)} controls preload="metadata" style={{ width: 240, borderRadius: 'var(--radius-md)' }} />
-                  <button type="button" className="btn btn-outline-danger btn-sm" onClick={() => removeSaved('videos', v.id, propertyService.deleteVideo)}>Delete video</button>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Location & Map */}
-          <h2 className="form-part">Location</h2>
-          <div className="row g-4 mb-5">
-            <div className="col-12 position-relative" ref={suggestionRef}>
-              <label className="form-label d-flex justify-content-between">
-                <span>Street Address * <span className="text-muted fw-normal">start typing to search</span></span>
-              </label>
-              <input
-                type="text"
-                className={`form-control ${invalid('address')}`}
-                name="address"
-                value={form.address}
-                onChange={handleAddressType}
-                onFocus={() => { if (suggestions.length > 0) setShowSuggestions(true) }}
-                required
-                placeholder="e.g. 15 Gairidhara Street, Ward 2"
-                autoComplete="off"
-              />
-              <FieldError message={errors.address} />
-
-              {/* Autocomplete Dropdown */}
-              {showSuggestions && suggestions.length > 0 && (
-                <div className="position-absolute w-100 mt-1 bg-surface border border-light" style={{ zIndex: 1050, borderRadius: 'var(--radius-md)', overflow: 'hidden', background: 'var(--bg-surface)' }}>
-                  {suggestions.map((s, i) => (
-                    <div
-                      key={i}
-                      className="p-3 border-bottom border-light cursor-pointer dropdown-item-hover"
-                      style={{ cursor: 'pointer', transition: 'background 0.2s' }}
-                      onClick={() => selectSuggestion(s)}
-                      onMouseOver={(e) => e.currentTarget.style.background = 'var(--primary-light)'}
-                      onMouseOut={(e) => e.currentTarget.style.background = 'transparent'}
-                    >
-                      <div className="fw-bold text-dark">{s.name || s.display_name.split(',')[0]}</div>
-                      <div className="small text-muted">{s.display_name}</div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="col-md-6">
-              <label className="form-label" htmlFor="listing-city">City *</label>
-              <input id="listing-city" type="text" list="nepal-cities" className={`form-control ${invalid('city')}`} name="city" value={form.city} onChange={handleChange} required placeholder="e.g. Kathmandu" />
-              <datalist id="nepal-cities">{cities.map(c => <option key={c} value={c} />)}</datalist>
-              <FieldError message={errors.city} />
-            </div>
-
-            <div className="col-md-6">
-              <label className="form-label" htmlFor="listing-district">Area or district *</label>
-              <input id="listing-district" type="text" className={`form-control ${invalid('district')}`} name="district" value={form.district} onChange={handleChange} required placeholder="e.g. Kathmandu" />
-              <FieldError message={errors.district} />
-            </div>
-
-            <div className="col-12 mt-4">
-              <label className="form-label mb-2 d-flex justify-content-between align-items-center">
-                <span>Exact spot, <span className="text-muted fw-normal">click the map to move the pin</span></span>
-                
-              </label>
-              <RentHubMap
-                center={[location.lat, location.lng]}
-                zoom={14}
-                height={350}
-                markerPosition={[location.lat, location.lng]}
-                interactive
-                onLocationSelect={({ lat, lng }) => handleMapClick(lat, lng)}
-              />
-            </div>
-          </div>
-
-          {/* Details */}
-          <h2 className="form-part">Details</h2>
-          <div className="row g-4 mb-5">
-            <div className="col-md-4">
-              <label className="form-label" htmlFor="listing-bedrooms">Bedrooms *</label>
-              <input id="listing-bedrooms" type="number" className={`form-control ${invalid('bedrooms')}`} name="bedrooms" value={form.bedrooms} onChange={handleChange} min="1" required placeholder="e.g. 2" />
-              <FieldError message={errors.bedrooms} />
-            </div>
-            <div className="col-md-4">
-              <label className="form-label" htmlFor="listing-bathrooms">Bathrooms</label>
-              <input id="listing-bathrooms" type="number" className={`form-control ${invalid('bathrooms')}`} name="bathrooms" value={form.bathrooms} onChange={handleChange} min="1" placeholder="e.g. 1" />
-              <FieldError message={errors.bathrooms} />
-            </div>
-            <div className="col-md-4">
-              <label className="form-label" htmlFor="listing-areaSqFt">Area (sq. ft.)</label>
-              <input id="listing-areaSqFt" type="number" className={`form-control ${invalid('areaSqFt')}`} name="areaSqFt" value={form.areaSqFt} onChange={handleChange} min="1" placeholder="e.g. 600" />
-              <FieldError message={errors.areaSqFt} />
-            </div>
-            <div className="col-md-4">
-              <label className="form-label" htmlFor="listing-furnishing">Furnishing</label>
-              <select id="listing-furnishing" className="form-select" name="furnishingStatus" value={form.furnishingStatus} onChange={handleChange}>
-                {FURNISHING.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-              </select>
-            </div>
-            <div className="col-md-4">
-              <label className="form-label" htmlFor="listing-gender">Who can rent</label>
-              <select id="listing-gender" className="form-select" name="genderPreference" value={form.genderPreference} onChange={handleChange}>
-                {GENDER_PREFERENCES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-              </select>
-            </div>
-            <div className="col-md-4">
-              <label className="form-label" htmlFor="listing-deposit">Security deposit (Rs.)</label>
-              <input id="listing-deposit" type="number" min="0" className={`form-control ${invalid('securityDeposit')}`} name="securityDeposit" value={form.securityDeposit} onChange={handleChange} placeholder="Optional" />
-              <FieldError message={errors.securityDeposit} />
-            </div>
-            <div className="col-12">
-              <label className="form-label" htmlFor="listing-rules">House rules</label>
-              <textarea id="listing-rules" className="form-control" name="rules" rows={3} value={form.rules} onChange={handleChange} placeholder="e.g. No smoking. Gate closes at 10 pm." />
-            </div>
-            <div className="col-12">
-              <label className="form-label">Amenities</label>
-              <div className="d-flex flex-wrap gap-2">
-                {amenityList.map(a => (
-                  <button key={a.id} type="button"
-                    className="chip" aria-pressed={amenityIds.includes(a.id)}
-                    onClick={() => setAmenityIds(ids => ids.includes(a.id) ? ids.filter(x => x !== a.id) : [...ids, a.id])}>
-                    {a.name}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
+          <BasicsSection form={form} errors={errors} onChange={handleChange} />
+          <MediaSection listingId={id} saved={media} onSavedChange={setMedia} images={images} setImages={setImages}
+            tours={tours} setTours={setTours} video={video} setVideo={setVideo} errors={errors} />
+          <LocationSection form={form} errors={errors} cities={cities} location={location}
+            onChange={handleChange} onAddress={setForm} onLocation={setLocation} />
+          <DetailsSection form={form} errors={errors} amenityList={amenityList} amenityIds={amenityIds}
+            onChange={handleChange} onToggleAmenity={toggleAmenity} />
 
           {isEdit && (
             <>
               <h2 className="form-part">Rooms for rent ({roomCount})</h2>
               <div className="mb-5 p-4 rounded-4 border" style={{ background: 'var(--bg-elevated)' }}>
-                <PropertyRoomsManager propertyId={id} onRoomsChange={handleRoomsChange} />
+                <PropertyRoomsManager propertyId={id} onRoomsChange={setRoomCount} />
               </div>
             </>
           )}

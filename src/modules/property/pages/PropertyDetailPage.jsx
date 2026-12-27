@@ -7,10 +7,12 @@ import Viewer360 from '@/modules/property/components/Viewer360'
 import PropertyCard from '@/modules/property/components/PropertyCard'
 import PhotoGallery from '@/modules/property/components/PhotoGallery'
 import ReviewSection from '@/modules/property/components/ReviewSection'
+import VisitTimeDialog from '@/modules/visits/components/VisitTimeDialog'
 import MessageLandlord from '@/modules/property/components/MessageLandlord'
 import { errorMessage, getFullImageUrl } from '@/api/axios'
 import * as propertyService from '@/services/propertyService'
 import { createBooking } from '@/services/bookingService'
+import { requestVisit } from '@/services/visitService'
 import { findThread } from '@/services/messageService'
 import Avatar from '@/shared/components/Avatar'
 import ReportModal from '@/shared/components/ReportModal'
@@ -20,6 +22,7 @@ import { getListingStatusLabel, getListingStatusStyle } from '@/shared/utils/lis
 import { daysFromToday } from '@/shared/utils/dates'
 import { addressLine, rupees, titleCase } from '@/shared/utils/format'
 import { GENDER_PREFERENCES } from '@/shared/utils/constants'
+import { useConfirm } from '@/shared/components/ConfirmProvider'
 import './detail.css'
 
 // Matched on whole words, so "Attached bathroom" is not taken for "AC"
@@ -63,6 +66,7 @@ function Description({ text }) {
 }
 
 export default function PropertyDetailPage() {
+   const confirm = useConfirm()
    const { id } = useParams()
    const { user, isLandlord, isAdmin } = useAuth()
    const navigate = useNavigate()
@@ -81,6 +85,7 @@ export default function PropertyDetailPage() {
    const [thread, setThread] = useState([])
    const [collegeDistances, setCollegeDistances] = useState([])
    const viewRecordedRef = useRef(false)
+   const [showVisit, setShowVisit] = useState(false)
    const [showReport, setShowReport] = useState(false)
    const isOwner = isLandlord() && property?.landlordId === user?.id
    const showStudentActions = !isLandlord() && !isAdmin()
@@ -127,10 +132,16 @@ export default function PropertyDetailPage() {
       setShowMsgModal(true)
    }
 
+   const handleVisit = async (visitAt, note) => {
+      await requestVisit(property.id, visitAt, note)
+      notifySuccess('Visit requested. The landlord will answer soon.')
+      navigate('/student/visits')
+   }
+
    const handleSave = () => (user ? toggle(property.id) : goToLogin())
 
    const handleDelete = async () => {
-      if (!window.confirm('Delete this listing? This cannot be undone.')) return
+      if (!await confirm({ title: 'Delete this listing?', message: 'This cannot be undone.', confirmLabel: 'Delete', variant: 'danger' })) return
       try {
          await propertyService.deleteProperty(property.id)
          notifySuccess('Listing deleted')
@@ -191,13 +202,12 @@ export default function PropertyDetailPage() {
       </div>
    )
 
-   const photos = (property.images || []).filter(i => !i.is360)
+   const photos = property.images || []
    const tours = (property.tours360 || []).map(t => ({ imageUrl: t.tourUrl, id: t.id }))
-      .concat(property.images?.filter(i => i.is360) || [])
    const full = property.status === 'FULLY_BOOKED' || (rooms.length > 0 && (property.availableRoomCount || 0) < 1)
    const facts = [
       [property.bedrooms, property.bedrooms === 1 ? 'bedroom' : 'bedrooms'],
-      [property.bathrooms ?? property.bathroomCount, (property.bathrooms ?? property.bathroomCount) === 1 ? 'bathroom' : 'bathrooms'],
+      [property.bathrooms, property.bathrooms === 1 ? 'bathroom' : 'bathrooms'],
       [property.areaSqFt && Number(property.areaSqFt).toLocaleString(), 'square feet'],
       [property.totalRoomCount > 0 && `${property.availableRoomCount || 0} of ${property.totalRoomCount}`, 'rooms free'],
    ].filter(([value]) => value != null && value !== false && value !== 0)
@@ -323,6 +333,9 @@ export default function PropertyDetailPage() {
                            <p className="form-hint text-center">You pay nothing until the landlord approves.</p>
                         </form>
                      )}
+                     {showStudentActions && !full && (
+                        <button type="button" id="btn-book-visit" className="btn-rh btn-rh-outline w-100 mt-3" onClick={() => setShowVisit(true)}><i className="bi bi-calendar2-week" />Book a visit first</button>
+                     )}
                      {showStudentActions && full && <p className="muted mb-0">Every room is taken right now. Save this home to find it again later.</p>}
                      {isAdmin() && <p className="muted mb-0">You are viewing this as an administrator.</p>}
 
@@ -349,6 +362,10 @@ export default function PropertyDetailPage() {
 
          {showMsgModal && <MessageLandlord property={property} thread={thread} setThread={setThread} userId={user.id} onClose={() => setShowMsgModal(false)} />}
          <Viewer360 images={tours} isOpen={show360Modal} onClose={() => setShow360Modal(false)} />
+         {showVisit && (
+            <VisitTimeDialog title="Book a visit" submitLabel="Ask for this time" intro={`${property.landlordName} can accept, or suggest another time. All times are in Nepal time.`}
+               notePlaceholder="For example: I will come with a friend" onSubmit={handleVisit} onClose={() => setShowVisit(false)} />
+         )}
          {showReport && <ReportModal propertyId={property.id} propertyTitle={property.title} onClose={() => setShowReport(false)} />}
       </div>
    )

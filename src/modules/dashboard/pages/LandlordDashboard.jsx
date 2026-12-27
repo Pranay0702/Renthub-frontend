@@ -2,25 +2,30 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { notifySuccess, notifyError } from '@/shared/utils/toast'
 import ActivityChart from '@/modules/dashboard/components/ActivityChart'
+import UpcomingVisits from '@/modules/visits/components/UpcomingVisits'
 import Avatar from '@/shared/components/Avatar'
 import { errorMessage, smallImage } from '@/api/axios'
 import { deleteProperty, getMyProperties } from '@/services/propertyService'
 import { getLandlordBookings, setBookingStatus } from '@/services/bookingService'
+import { getLandlordVisits } from '@/services/visitService'
 import { getLandlordAnalytics } from '@/services/analyticsService'
 import { BOOKING_STATUSES, bookingStatus } from '@/shared/utils/bookingStatus'
 import { getListingStatusLabel, getListingStatusStyle } from '@/shared/utils/listingStatus'
 import { formatDay, greeting } from '@/shared/utils/dates'
 import { rupees } from '@/shared/utils/format'
 import { useAuth } from '@/modules/auth/context/AuthContext'
+import { useConfirm } from '@/shared/components/ConfirmProvider'
 import './dashboard.css'
 
 const SERIES = [['requests', 'Requests', '#d9902f'], ['approved', 'Approved', 'var(--primary)']]
 
 export default function LandlordDashboard() {
+  const confirm = useConfirm()
   const { user }   = useAuth()
   const navigate   = useNavigate()
   const [properties, setProperties] = useState([])
   const [requests, setRequests]     = useState([])
+  const [visits, setVisits]         = useState([])
   const [analytics, setAnalytics]   = useState(null)
   const [loading, setLoading]       = useState(true)
 
@@ -31,14 +36,14 @@ export default function LandlordDashboard() {
   const loadRequests = useCallback(() => getLandlordBookings().then(setRequests), [])
 
   useEffect(() => {
-    Promise.all([loadAnalytics(), loadProperties(), loadRequests()])
+    Promise.all([loadAnalytics(), loadProperties(), loadRequests(), getLandlordVisits().then(setVisits)])
       .catch(err => notifyError(errorMessage(err, 'Some of your dashboard could not be loaded')))
       .finally(() => setLoading(false))
   }, [loadAnalytics, loadProperties, loadRequests])
 
   const handleDelete = async (e, id) => {
     e.preventDefault(); e.stopPropagation()
-    if (!window.confirm('Delete this property? This cannot be undone.')) return
+    if (!await confirm({ title: 'Delete this property?', message: 'This cannot be undone.', confirmLabel: 'Delete', variant: 'danger' })) return
     try {
       await deleteProperty(id)
       setProperties(prev => prev.filter(p => p.id !== id))
@@ -49,9 +54,9 @@ export default function LandlordDashboard() {
 
   const handleBookingAction = async (bookingId, action) => {
     const approving = action === 'APPROVED'
-    if (!window.confirm(approving
-      ? 'Approve this booking? Other pending requests for the same room will be rejected.'
-      : 'Reject this booking?')) return
+    if (!await confirm(approving
+      ? { title: 'Approve this booking?', message: 'Other pending requests for the same room will be rejected.', confirmLabel: 'Approve booking' }
+      : { title: 'Reject this booking?', message: 'The student will be told.', confirmLabel: 'Reject booking', variant: 'danger' })) return
     try {
       await setBookingStatus(bookingId, action)
       notifySuccess(`Booking ${approving ? 'approved' : 'rejected'}`)
@@ -92,6 +97,8 @@ export default function LandlordDashboard() {
         </div>
         <Link to="/landlord/properties/new" className="btn-rh btn-rh-primary" id="dash-add-property"><i className="bi bi-plus-lg" />Add Listing</Link>
       </header>
+
+      <UpcomingVisits visits={visits} landlord />
 
       <div className="stats">
         {[['Active listings', `${analytics?.activeListings ?? 0} of ${analytics?.totalProperties ?? properties.length}`, 'kpi-props'],

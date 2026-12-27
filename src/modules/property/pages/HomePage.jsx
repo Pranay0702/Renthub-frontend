@@ -216,7 +216,7 @@ export default function HomePage() {
             <Link to={user?.role === 'STUDENT' ? '/student/bookings' : '/register'} className="lp-tile slim lease">
               <div className="lp-tile-text">
                 <h3>Sign and pay in one place</h3>
-                <p>Sign the lease online, then pay each month with eSewa or cash.</p>
+                <p>Sign the lease online, then pay each month online or in cash.</p>
               </div>
               <LeaseArt />
             </Link>

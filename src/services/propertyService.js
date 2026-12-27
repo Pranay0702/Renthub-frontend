@@ -10,7 +10,7 @@ export const updateProperty = (id, details) => put(`/landlord/properties/${id}`,
 export const deleteProperty = (id) => del(`/landlord/properties/${id}`)
 
 const media = (id) => `/landlord/properties/${id}`
-export const uploadImages = (id, files) => post(`${media(id)}/images?is360=false`, toFormData({ files }))
+export const uploadImages = (id, files) => post(`${media(id)}/images`, toFormData({ files }))
 export const deleteImage = (id, imageId) => del(`${media(id)}/images/${imageId}`)
 export const setCoverImage = (id, imageId) => patch(`${media(id)}/images/${imageId}/cover`)
 export const uploadTour = (id, file) => post(`${media(id)}/tours`, toFormData({ file }))

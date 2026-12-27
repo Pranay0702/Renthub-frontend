@@ -5,6 +5,7 @@ import { errorMessage, smallImage } from '@/api/axios'
 import { getFavorites } from '@/services/favoriteService'
 import { useFavorites } from '../FavoritesContext'
 import { notifyError } from '@/shared/utils/toast'
+import SavedTabs from '../components/SavedTabs'
 import { mapFavorite } from '@/shared/utils/favorites'
 
 export default function FavoritesPage() {
@@ -14,7 +15,7 @@ export default function FavoritesPage() {
 
   useEffect(() => {
     getFavorites()
-      .then(list => setFavorites(list.map(mapFavorite).filter(Boolean)))
+      .then(list => setFavorites(list.map(mapFavorite)))
       .catch(err => notifyError(errorMessage(err, 'Could not load saved properties')))
       .finally(() => setLoading(false))
   }, [])
@@ -35,6 +36,7 @@ export default function FavoritesPage() {
           <p>{favorites.length ? `${favorites.length} home${favorites.length === 1 ? '' : 's'} on your shortlist.` : 'Your shortlist is empty.'}</p>
         </div>
       </header>
+      <SavedTabs />
       {favorites.length === 0 ? (
         <div className="panel empty">
           <i className="bi bi-heart" />

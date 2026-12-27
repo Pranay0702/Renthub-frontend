@@ -27,7 +27,7 @@ export default function GetStartedPage() {
             <ol>
               <li>Search on the map and check the distance to your college.</li>
               <li>Look around in 360° and message the landlord.</li>
-              <li>Request the room, sign the lease online and pay with eSewa or cash.</li>
+              <li>Request the room, sign the lease online and pay online or in cash.</li>
             </ol>
             <Link to="/register" className="btn-rh btn-rh-primary" id="gs-create-account">Create Account</Link>
           </section>
