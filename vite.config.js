@@ -48,5 +48,6 @@ export default defineConfig(({ mode }) => {
       proxy,
     },
     preview: { proxy },
+    test: { environment: 'jsdom', setupFiles: './src/tests/setup.js', restoreMocks: true, testTimeout: 15000 },
   }
 })
