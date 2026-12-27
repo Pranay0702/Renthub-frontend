@@ -8,6 +8,7 @@ const LINKS = {
     { to: '/student/bookings', label: 'Bookings', icon: 'bi-calendar-check', bar: true },
     { to: '/messages', label: 'Messages', icon: 'bi-chat-dots-fill', bar: true },
     { to: '/student/favorites', label: 'Saved', icon: 'bi-heart-fill', bar: true },
+    { to: '/student/saved-searches', label: 'Saved Searches', icon: 'bi-bell' },
     { to: '/student/roommates', label: 'Roommate Finder', icon: 'bi-people-fill' },
     { to: '/student/payments', label: 'Payments', icon: 'bi-credit-card' },
   ],

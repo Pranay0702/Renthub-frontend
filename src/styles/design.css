@@ -227,9 +227,9 @@ a.row-item:hover { background: var(--bg-main); color: var(--text-main); }
 
 /* ── Tabs and filters ── */
 .tabs { display: flex; gap: 1.8rem; overflow-x: auto; border-bottom: 1px solid var(--border-light); margin-bottom: 1.75rem; scrollbar-width: none; }
-.tabs button { border: 0; border-bottom: 2px solid transparent; background: none; padding: 0 0 0.8rem; margin-bottom: -1px; color: var(--text-muted); font-weight: 600; white-space: nowrap; }
-.tabs button:hover { color: var(--text-main); }
-.tabs button[aria-selected='true'], .tabs button[aria-pressed='true'] { color: var(--text-main); border-color: var(--primary); }
+.tabs button, .tabs a { border: 0; border-bottom: 2px solid transparent; background: none; padding: 0 0 0.8rem; margin-bottom: -1px; color: var(--text-muted); font-weight: 600; white-space: nowrap; }
+.tabs button:hover, .tabs a:hover { color: var(--text-main); }
+.tabs button[aria-selected='true'], .tabs button[aria-pressed='true'], .tabs a.active { color: var(--text-main); border-color: var(--primary); }
 .nav-pills .nav-link { color: var(--text-sub) !important; border-radius: var(--r-md) !important; padding: 0.75rem 1rem !important; font-weight: 600 !important; }
 .nav-pills .nav-link:hover { background: var(--bg-elevated); }
 .nav-pills .nav-link.active { background: var(--ink) !important; color: #fff !important; }
