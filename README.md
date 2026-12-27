@@ -213,6 +213,7 @@ Open `http://localhost:3000`.
 | `npm run build` | Build for production into `dist/` |
 | `npm run preview` | Preview the production build |
 | `npm run lint` | Check the code with ESLint |
+| `npm test` | Run the tests in `src/tests` |
 
 ## Settings
 
