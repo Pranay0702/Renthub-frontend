@@ -1,6 +1,7 @@
-import React from 'react'
+import { getPublicStats } from '@/services/propertyService'
+import React, { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { motion } from 'framer-motion'
+import { m as motion } from 'framer-motion'
 import Footer from '../../../shared/components/Footer'
 
 const FEATURES = [
@@ -9,14 +10,14 @@ const FEATURES = [
     iconColor: 'var(--primary)',
     iconBg: 'var(--primary-light)',
     title: 'Smart Map Search',
-    desc: 'Browse verified listings on an interactive map with real-time price markers, distance from colleges, and advanced filters.',
+    desc: 'See rents on an interactive map, filter the results and check the distance to your college.',
   },
   {
     icon: 'bi-shield-fill-check',
     iconColor: 'var(--success)',
     iconBg: 'var(--success-light)',
-    title: 'Secure & Verified',
-    desc: 'Every landlord is verified. Every listing is reviewed. No scams — just safe, trusted rentals with digital lease agreements.',
+    title: 'Verified Landlords',
+    desc: 'A badge shows which landlords had their identity checked. Suspicious listings can be reported and removed.',
   },
   {
     icon: 'bi-chat-dots-fill',
@@ -50,6 +51,9 @@ const FEATURES = [
 
 export default function GetStartedPage() {
   const navigate = useNavigate()
+  const [stats, setStats] = useState(null)
+
+  useEffect(() => { getPublicStats().then(setStats).catch(() => {}) }, [])
 
   return (
     <div className="gs-container">
@@ -60,13 +64,13 @@ export default function GetStartedPage() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
         >
-          <span className="section-label" id="gs-eyebrow">Nepal's #1 Student Housing Platform</span>
+          <span className="section-label" id="gs-eyebrow">Student housing in Nepal</span>
           <h1 id="gs-title">
             Find Your Perfect<br />
             <span className="gradient-text">Home in Nepal</span>
           </h1>
           <p style={{ color: 'var(--text-muted)', fontSize: '1.1rem', marginBottom: '2.5rem' }} id="gs-subtitle">
-            Verified rooms, apartments, flats and hostels with virtual tours, instant booking and secure payments.
+            Rooms, apartments, flats and hostels with virtual tours, online booking and rent payments.
           </p>
           <div className="d-flex flex-wrap gap-3 justify-content-center">
             <button id="gs-student-cta" onClick={() => navigate('/register')} className="btn-rh btn-rh-primary" style={{ padding: '0.9rem 2.5rem', fontSize: '1.05rem' }}>
@@ -107,7 +111,7 @@ export default function GetStartedPage() {
             Ready to find your new home?
           </h2>
           <p style={{ color: 'rgba(255,255,255,0.65)', fontSize: '1rem', marginBottom: '2rem', maxWidth: 480, margin: '0 auto 2rem' }}>
-            Join over 1,200 students who found their perfect place through RentHub. It's free to join.
+            {stats?.students > 0 && `${stats.students.toLocaleString()} ${stats.students === 1 ? 'student has' : 'students have'} joined RentHub. `}It's free to join.
           </p>
           <div className="d-flex flex-wrap gap-3 justify-content-center">
             <button id="gs-join-btn" onClick={() => navigate('/register')} className="btn-rh btn-rh-accent" style={{ padding: '0.9rem 2.5rem', fontSize: '1.05rem' }}>

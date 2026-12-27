@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
-import { errorMessage, NO_IMAGE, showFallbackImage } from '@/api/axios'
+import { errorMessage, smallImage } from '@/api/axios'
 import { getFavorites } from '@/services/favoriteService'
 import { useFavorites } from '../FavoritesContext'
 import { notifyError } from '@/shared/utils/toast'
@@ -52,8 +52,7 @@ export default function FavoritesPage() {
             <div key={f.id} className="col-md-6 col-lg-4 animate-fade-up">
               <div className="property-card h-100 position-relative">
                 <div className="position-relative">
-                  <img src={f.primaryImageUrl || NO_IMAGE}
-                    onError={showFallbackImage}
+                  <img {...smallImage(f.primaryImageUrl)}
                     className="property-card-img" 
                     loading="lazy"
                     alt={f.propertyTitle} />

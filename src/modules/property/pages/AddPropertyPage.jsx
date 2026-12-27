@@ -1,3 +1,4 @@
+import { useCities } from '@/shared/hooks/useCities'
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { notifySuccess, notifyError } from '@/shared/utils/toast'
@@ -5,7 +6,7 @@ import { errorMessage, getFullImageUrl, showFallbackImage } from '@/api/axios'
 import * as propertyService from '@/services/propertyService'
 import PropertyRoomsManager from '@/shared/components/PropertyRoomsManager'
 import RentHubMap from '@/shared/components/RentHubMap'
-import { CITIES, FURNISHING, GENDER_PREFERENCES, PROPERTY_TYPES } from '@/shared/utils/constants'
+import { FURNISHING, GENDER_PREFERENCES, PROPERTY_TYPES } from '@/shared/utils/constants'
 import { titleCase } from '@/shared/utils/format'
 
 const MAX_IMAGES = 20
@@ -13,15 +14,15 @@ const MAX_UPLOAD_MB = 30
 const GEOCODER = 'https://nominatim.openstreetmap.org'
 const EMPTY_FORM = {
   title: '', description: '', type: 'ROOM',
-  pricePerMonth: '', securityDeposit: '', address: '', city: 'Kathmandu', district: '',
+  pricePerMonth: '', securityDeposit: '', address: '', city: '', district: '',
   bedrooms: '', bathrooms: '', areaSqFt: '',
   furnishingStatus: 'UNFURNISHED', genderPreference: 'ANY', rules: '',
 }
 
 /** The map service says "Kathmandu Metropolitan City"; listings and search use "Kathmandu". */
-const cityName = (addr, fallback) => {
+const cityName = (addr, cities, fallback) => {
   const found = addr.city || addr.town || addr.village
-  return CITIES.find(c => found?.toLowerCase().includes(c.toLowerCase())) || found || fallback
+  return cities.find(c => found?.toLowerCase().includes(c.toLowerCase())) || found || fallback
 }
 
 const validate = (form, imageCount) => {
@@ -72,6 +73,7 @@ function Thumb({ src, label, onRemove, onCover, isCover }) {
 }
 
 export default function AddPropertyPage() {
+  const cities = useCities().map(c => c.name)
   const { id } = useParams()
   const isEdit = Boolean(id)
   const navigate = useNavigate()
@@ -205,7 +207,7 @@ export default function AddPropertyPage() {
   const fillAddress = (name, addr) => setForm(prev => ({
     ...prev,
     address: name || addr.road || addr.suburb || prev.address,
-    city: cityName(addr, prev.city),
+    city: cityName(addr, cities, prev.city),
     district: addr.suburb || addr.neighbourhood || addr.county || addr.state_district || prev.district,
   }))
 
@@ -437,7 +439,7 @@ export default function AddPropertyPage() {
             <div className="col-md-6">
               <label className="form-label">City *</label>
               <input type="text" list="nepal-cities" className={`form-control py-3 ${invalid('city')}`} name="city" value={form.city} onChange={handleChange} required placeholder="e.g. Kathmandu" />
-              <datalist id="nepal-cities">{CITIES.map(c => <option key={c} value={c} />)}</datalist>
+              <datalist id="nepal-cities">{cities.map(c => <option key={c} value={c} />)}</datalist>
               <FieldError message={errors.city} />
             </div>
 

@@ -2,7 +2,7 @@ import React, { useState, useRef } from 'react'
 import { notifySuccess, notifyError } from '@/shared/utils/toast'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '@/modules/auth/context/AuthContext'
-import { errorMessage, getFullImageUrl } from '@/api/axios'
+import { errorMessage, getFullImageUrl, TOKEN_KEY } from '@/api/axios'
 import { changePassword, updateMyProfile, uploadBanner, uploadProfilePicture } from '@/services/userService'
 import LandlordProfileSection from '@/modules/profile/components/LandlordProfileSection'
 import VerificationSection from '@/modules/profile/components/VerificationSection'
@@ -117,10 +117,12 @@ export default function ProfilePage() {
   const handleChangePassword = async (e) => {
     e.preventDefault()
     if (pwForm.newPassword !== pwForm.confirmPassword) return notifyError('Passwords do not match')
-    if (pwForm.newPassword.length < 6) return notifyError('Password must be at least 6 characters')
+    if (pwForm.newPassword.length < 8) return notifyError('Password must be at least 8 characters')
     setSavingPw(true)
     try {
-      await changePassword(pwForm.currentPassword, pwForm.newPassword)
+      // Changing the password signs out every other device; this one continues with the new token
+      const { token } = await changePassword(pwForm.currentPassword, pwForm.newPassword)
+      localStorage.setItem(TOKEN_KEY, token)
       notifySuccess('Password changed!')
       setPwForm({ currentPassword: '', newPassword: '', confirmPassword: '' })
     } catch (err) {
@@ -300,7 +302,7 @@ export default function ProfilePage() {
               <div className="input-group">
                 <input type={showPw.new ? 'text' : 'password'} className="form-control py-3 border-end-0 rounded-start-4"
                   value={pwForm.newPassword} onChange={e => setPwForm(p => ({ ...p, newPassword: e.target.value }))}
-                  required placeholder="Min. 6 characters" />
+                  required placeholder="Min. 8 characters" />
                 <button type="button" className="input-group-text bg-white border-start-0 rounded-end-4"
                   onClick={() => setShowPw(p => ({ ...p, new: !p.new }))}>
                   <i className={`bi bi-eye${showPw.new ? '-slash' : ''} text-muted`} />
@@ -328,14 +330,14 @@ export default function ProfilePage() {
             <div className="mb-4">
               <div className="d-flex align-items-center gap-2 mb-1">
                 <small className="text-muted">Strength:</small>
-                <small className="fw-bold" style={{ color: pwForm.newPassword.length < 6 ? '#dc2626' : pwForm.newPassword.length < 10 ? '#d97706' : '#059669' }}>
-                  {pwForm.newPassword.length < 6 ? 'Too short' : pwForm.newPassword.length < 10 ? 'Fair' : 'Strong'}
+                <small className="fw-bold" style={{ color: pwForm.newPassword.length < 8 ? '#dc2626' : pwForm.newPassword.length < 12 ? '#d97706' : '#059669' }}>
+                  {pwForm.newPassword.length < 8 ? 'Too short' : pwForm.newPassword.length < 12 ? 'Fair' : 'Strong'}
                 </small>
               </div>
               <div className="progress" style={{ height: 4, borderRadius: 4 }}>
                 <div className="progress-bar" style={{
                   width: `${Math.min((pwForm.newPassword.length / 12) * 100, 100)}%`,
-                  background: pwForm.newPassword.length < 6 ? '#dc2626' : pwForm.newPassword.length < 10 ? '#d97706' : '#059669',
+                  background: pwForm.newPassword.length < 8 ? '#dc2626' : pwForm.newPassword.length < 12 ? '#d97706' : '#059669',
                   borderRadius: 4, transition: 'width 0.3s'
                 }} />
               </div>

@@ -1,7 +1,8 @@
+import Logo from '@/shared/components/Logo'
 import React, { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { notifySuccess, notifyError } from '@/shared/utils/toast'
-import { motion } from 'framer-motion'
+import { m as motion } from 'framer-motion'
 import { errorMessage } from '@/api/axios'
 import { register } from '@/services/authService'
 import { useAuth } from '@/modules/auth/context/AuthContext'
@@ -36,7 +37,7 @@ const validate = (name, value) => {
       return ''
     case 'password':
       if (!value) return 'Password is required'
-      if (value.length < 6) return 'Must be at least 6 characters'
+      if (value.length < 8) return 'Must be at least 8 characters'
       return ''
     default:
       return ''
@@ -48,7 +49,7 @@ const STUDENT_BENEFITS = [
   { icon: 'bi-search', text: 'Advanced search with map & filters' },
   { icon: 'bi-badge-vr-fill', text: '360° virtual tours before visiting' },
   { icon: 'bi-people-fill', text: 'Roommate finder for cost-sharing' },
-  { icon: 'bi-shield-fill-check', text: 'Only verified, scam-free listings' },
+  { icon: 'bi-shield-fill-check', text: 'See which landlords are verified' },
 ]
 const LANDLORD_BENEFITS = [
   { icon: 'bi-graph-up-arrow', text: 'Reach active students' },
@@ -148,10 +149,10 @@ export default function RegisterPage() {
       <div className="auth-side-panel d-none d-md-flex">
         <div style={{ position: 'relative', zIndex: 2 }}>
           <Link to="/" className="rh-brand" style={{ display: 'inline-flex', marginBottom: '3rem', fontSize: '2rem' }}>
-            <i className="bi bi-houses-fill me-2" />RentHub
+            <Logo height={46} className="text-white" />
           </Link>
           <h2 style={{ fontFamily: 'Outfit', fontWeight: 800, fontSize: '2.25rem', color: 'white', marginBottom: '1rem', lineHeight: 1.2 }}>
-            Join Nepal's #1<br />student rental platform
+            Your next home<br />starts here
           </h2>
           <p style={{ color: 'rgba(255,255,255,0.55)', fontSize: '1rem', marginBottom: '2.5rem', lineHeight: 1.7 }}>
             Whether you're looking for a place to live or listing your property. RentHub connects students and landlords seamlessly.
@@ -181,7 +182,7 @@ export default function RegisterPage() {
           style={{ maxWidth: 480 }}
         >
           <Link to="/" className="rh-brand d-flex d-md-none justify-content-center mb-4" style={{ fontSize: '1.75rem' }}>
-            <i className="bi bi-houses-fill me-2" />RentHub
+            <Logo height={40} />
           </Link>
 
           <div style={{ marginBottom: '1.75rem' }}>
@@ -291,8 +292,8 @@ export default function RegisterPage() {
                   value={form.password}
                   onChange={handleChange}
                   onBlur={handleBlur}
-                  minLength={6}
-                  placeholder="Min. 6 characters"
+                  minLength={8}
+                  placeholder="Min. 8 characters"
                   autoComplete="new-password"
                   style={{ paddingLeft: '2.5rem', paddingRight: '2.75rem', ...getFieldStyle('password') }}
                 />

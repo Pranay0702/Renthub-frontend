@@ -26,6 +26,7 @@ export const getAmenities = () => get('/amenities').then((r) => r || [])
 export const getColleges = () => get('/colleges').then((r) => r || [])
 export const getCollegeDistances = (id) => get(`/colleges/property/${id}/distances`).then((r) => r || [])
 export const getPublicStats = () => get('/public/stats')
+export const getCities = () => get('/public/cities').then((r) => r || [])
 
 export const getRecommendations = () => get('/recommendations/for-me').then((r) => r || [])
 export const getSimilar = (id) => get(`/recommendations/similar/${id}`).then((r) => r || [])

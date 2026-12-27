@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react'
 import { notifyError } from '@/shared/utils/toast'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { errorMessage, getFullImageUrl } from '@/api/axios'
+import { errorMessage, smallImage } from '@/api/axios'
 import { useAuth } from '@/modules/auth/context/AuthContext'
 import { getConversations, getThread, markConversationRead, sendMessage } from '@/services/messageService'
 import { initials as getInitials } from '@/shared/utils/format'
@@ -147,7 +147,7 @@ export default function MessagesPage() {
                 tabIndex={0}
               >
                 <div className="convo-avatar">{conv.otherImage
-                  ? <img src={getFullImageUrl(conv.otherImage)} alt={conv.otherName} style={{ width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover' }} />
+                  ? <img {...smallImage(conv.otherImage)} alt={conv.otherName} style={{ width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover' }} />
                   : getInitials(conv.otherName)}
                 </div>
                 <div style={{ flex: 1, overflow: 'hidden' }}>
@@ -179,7 +179,7 @@ export default function MessagesPage() {
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
                   <div className="convo-avatar" style={{ width: 40, height: 40, fontSize: '0.85rem' }}>
                     {selected.otherImage
-                      ? <img src={getFullImageUrl(selected.otherImage)} alt="" style={{ width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover' }} />
+                      ? <img {...smallImage(selected.otherImage)} alt="" style={{ width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover' }} />
                       : getInitials(selected.otherName)}
                   </div>
                   <div>
