@@ -1,57 +1,57 @@
-import React from 'react'
+import React, { lazy, Suspense } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { AuthProvider, useAuth } from './modules/auth/context/AuthContext'
 import { ThemeProvider } from './modules/auth/context/ThemeContext'
+import { FavoritesProvider } from './modules/favorites/FavoritesContext'
 import { ToastContainer } from 'react-toastify'
 import { AnimatePresence } from 'framer-motion'
 
 import Navbar from './shared/components/Navbar'
 import ErrorBoundary from './shared/components/ErrorBoundary'
-import HomePage from './modules/property/pages/HomePage'
-import LoginPage from './modules/auth/pages/LoginPage'
-import RegisterPage from './modules/auth/pages/RegisterPage'
-import GetStartedPage from './modules/auth/pages/GetStartedPage'
-import PropertyDetailPage from './modules/property/pages/PropertyDetailPage'
-import AddPropertyPage from './modules/property/pages/AddPropertyPage'
-import EditPropertyPage from './modules/property/pages/EditPropertyPage'
-import SearchPage from './modules/property/pages/SearchPage'
-import StudentDashboard from './modules/dashboard/pages/StudentDashboard'
-import LandlordDashboard from './modules/dashboard/pages/LandlordDashboard'
-import BookingsPage from './modules/booking/pages/BookingsPage'
-import MessagesPage from './modules/messaging/pages/MessagesPage'
-import ProfilePage from './modules/profile/pages/ProfilePage'
-import FavoritesPage from './modules/favorites/pages/FavoritesPage'
-import NotificationsPage from './modules/notifications/pages/NotificationsPage'
-import ForgotPasswordPage from './modules/auth/pages/ForgotPasswordPage'
-import ResetPasswordPage from './modules/auth/pages/ResetPasswordPage'
-import NotFoundPage from './shared/pages/NotFoundPage'
 import AnimatedPage from './shared/components/AnimatedPage'
-import UserProfilePage from './modules/profile/pages/UserProfilePage'
-import AdminDashboard from './modules/admin/pages/AdminDashboard'
-import PaymentsPage from './modules/payments/pages/PaymentsPage'
-import RoommatePage from './modules/roommate/pages/RoommatePage'
-import LeaseAgreementPage from './modules/lease/pages/LeaseAgreementPage'
+import HomePage from './modules/property/pages/HomePage'
+
+// Each page is downloaded when it is first opened, which keeps the first load small.
+const LoginPage = lazy(() => import('./modules/auth/pages/LoginPage'))
+const RegisterPage = lazy(() => import('./modules/auth/pages/RegisterPage'))
+const GetStartedPage = lazy(() => import('./modules/auth/pages/GetStartedPage'))
+const PropertyDetailPage = lazy(() => import('./modules/property/pages/PropertyDetailPage'))
+const AddPropertyPage = lazy(() => import('./modules/property/pages/AddPropertyPage'))
+const SearchPage = lazy(() => import('./modules/property/pages/SearchPage'))
+const StudentDashboard = lazy(() => import('./modules/dashboard/pages/StudentDashboard'))
+const LandlordDashboard = lazy(() => import('./modules/dashboard/pages/LandlordDashboard'))
+const BookingsPage = lazy(() => import('./modules/booking/pages/BookingsPage'))
+const MessagesPage = lazy(() => import('./modules/messaging/pages/MessagesPage'))
+const ProfilePage = lazy(() => import('./modules/profile/pages/ProfilePage'))
+const FavoritesPage = lazy(() => import('./modules/favorites/pages/FavoritesPage'))
+const NotificationsPage = lazy(() => import('./modules/notifications/pages/NotificationsPage'))
+const ForgotPasswordPage = lazy(() => import('./modules/auth/pages/ForgotPasswordPage'))
+const ResetPasswordPage = lazy(() => import('./modules/auth/pages/ResetPasswordPage'))
+const NotFoundPage = lazy(() => import('./shared/pages/NotFoundPage'))
+const UserProfilePage = lazy(() => import('./modules/profile/pages/UserProfilePage'))
+const AdminDashboard = lazy(() => import('./modules/admin/pages/AdminDashboard'))
+const PaymentsPage = lazy(() => import('./modules/payments/pages/PaymentsPage'))
+const RoommatePage = lazy(() => import('./modules/roommate/pages/RoommatePage'))
+const LeaseAgreementPage = lazy(() => import('./modules/lease/pages/LeaseAgreementPage'))
+const EsewaReturnPage = lazy(() => import('./modules/payments/pages/EsewaReturnPage'))
+
+const Spinner = () => (
+  <div className="spinner-overlay">
+    <div className="spinner-rh" />
+  </div>
+)
 
 const PrivateRoute = ({ children, role }) => {
-  const { user, loading } = useAuth()
-  if (loading) return (
-    <div className="spinner-overlay">
-      <div className="spinner-rh" />
-    </div>
-  )
-  if (!user) return <Navigate to="/login" />
-  if (role && user.role !== role) return <Navigate to="/" />
+  const { user, signedOut } = useAuth()
+  const location = useLocation()
+  if (!user) return <Navigate to="/login" replace state={signedOut ? null : { from: location }} />
+  if (role && user.role !== role) return <Navigate to="/" replace />
   return children
 }
 
 /** Home & Browse are for guests and students only; landlords/admins go to their dashboards */
 const StudentOnlyRoute = ({ children }) => {
-  const { user, loading } = useAuth()
-  if (loading) return (
-    <div className="spinner-overlay">
-      <div className="spinner-rh" />
-    </div>
-  )
+  const { user } = useAuth()
   if (user?.role === 'LANDLORD') return <Navigate to="/landlord/dashboard" replace />
   if (user?.role === 'ADMIN') return <Navigate to="/admin/dashboard" replace />
   return children
@@ -63,6 +63,7 @@ function AppRoutes() {
   return (
     <>
       <Navbar />
+      <Suspense fallback={<Spinner />}>
       <AnimatePresence mode="wait">
         <Routes location={location} key={location.pathname}>
 
@@ -80,12 +81,15 @@ function AppRoutes() {
           <Route path="/student/favorites" element={<PrivateRoute role="STUDENT"><AnimatedPage><FavoritesPage /></AnimatedPage></PrivateRoute>} />
           <Route path="/student/payments" element={<PrivateRoute role="STUDENT"><AnimatedPage><PaymentsPage /></AnimatedPage></PrivateRoute>} />
           <Route path="/student/roommates" element={<PrivateRoute role="STUDENT"><AnimatedPage><RoommatePage /></AnimatedPage></PrivateRoute>} />
+          <Route path="/payment/esewa/success" element={<PrivateRoute role="STUDENT"><AnimatedPage><EsewaReturnPage /></AnimatedPage></PrivateRoute>} />
+          <Route path="/payment/esewa/failure" element={<PrivateRoute role="STUDENT"><AnimatedPage><EsewaReturnPage failed /></AnimatedPage></PrivateRoute>} />
 
           {/* Landlord Routes */}
           <Route path="/landlord/dashboard" element={<PrivateRoute role="LANDLORD"><AnimatedPage><LandlordDashboard /></AnimatedPage></PrivateRoute>} />
           <Route path="/landlord/properties/new" element={<PrivateRoute role="LANDLORD"><AnimatedPage><AddPropertyPage /></AnimatedPage></PrivateRoute>} />
-          <Route path="/landlord/properties/:id/edit" element={<PrivateRoute role="LANDLORD"><AnimatedPage><EditPropertyPage /></AnimatedPage></PrivateRoute>} />
+          <Route path="/landlord/properties/:id/edit" element={<PrivateRoute role="LANDLORD"><AnimatedPage><AddPropertyPage /></AnimatedPage></PrivateRoute>} />
           <Route path="/landlord/bookings" element={<PrivateRoute role="LANDLORD"><AnimatedPage><BookingsPage landlord /></AnimatedPage></PrivateRoute>} />
+          <Route path="/landlord/payments" element={<PrivateRoute role="LANDLORD"><AnimatedPage><PaymentsPage landlord /></AnimatedPage></PrivateRoute>} />
 
           {/* Admin Routes */}
           <Route path="/admin/dashboard" element={<PrivateRoute role="ADMIN"><AnimatedPage><AdminDashboard /></AnimatedPage></PrivateRoute>} />
@@ -104,6 +108,7 @@ function AppRoutes() {
 
         </Routes>
       </AnimatePresence>
+      </Suspense>
       <ToastContainer
         position="bottom-right"
         autoClose={3000}
@@ -118,7 +123,6 @@ function AppRoutes() {
         theme="colored"
         className="renthub-toast-container"
         toastClassName="renthub-toast"
-        bodyClassName="renthub-toast-body"
         progressClassName="renthub-toast-progress"
         style={{ zIndex: 99999 }}
       />
@@ -130,11 +134,13 @@ export default function App() {
   return (
     <ThemeProvider>
       <AuthProvider>
-        <BrowserRouter>
-          <ErrorBoundary>
-            <AppRoutes />
-          </ErrorBoundary>
-        </BrowserRouter>
+        <FavoritesProvider>
+          <BrowserRouter>
+            <ErrorBoundary>
+              <AppRoutes />
+            </ErrorBoundary>
+          </BrowserRouter>
+        </FavoritesProvider>
       </AuthProvider>
     </ThemeProvider>
   )
