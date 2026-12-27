@@ -1,7 +1,10 @@
 import React, { useRef, useState, useEffect } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '@/modules/auth/context/AuthContext'
-import api, { getFullImageUrl } from '@/api/axios'
+import { getFullImageUrl } from '@/api/axios'
+import { getNotifications, getUnreadNotificationCount, markNotificationRead } from '@/services/notificationService'
+import { getUnreadMessageCount } from '@/services/messageService'
+import { notificationRoute, notificationStyle } from '@/shared/utils/notifications'
 
 export default function Navbar() {
   const { user, logout, isLandlord, isStudent, isAdmin } = useAuth()
@@ -14,7 +17,11 @@ export default function Navbar() {
   const [showNotifPopup, setShowNotifPopup] = useState(false)
   const [notifList, setNotifList]         = useState([])
   const [unreadCount, setUnreadCount]     = useState(0)
-  const [mobileOpen, setMobileOpen]       = useState(false)
+  const [unreadMessages, setUnreadMessages] = useState(0)
+  // The drawer belongs to the page it was opened on, so moving to another page closes it
+  const [mobileOpenAt, setMobileOpenAt]   = useState(null)
+  const mobileOpen = mobileOpenAt === location.pathname
+  const setMobileOpen = (open) => setMobileOpenAt(open ? location.pathname : null)
   const notifRef = useRef(null)
 
   // Scroll hide / show + scrolled class
@@ -30,23 +37,24 @@ export default function Navbar() {
     return () => window.removeEventListener('scroll', onScroll)
   }, [lastScrollY])
 
-  // Close mobile on route change
-  useEffect(() => { setMobileOpen(false) }, [location.pathname])
-
   // Notification count polling
+  const userId = user?.id
   useEffect(() => {
-    if (!user) return
-    const fetch = () => api.get('/notifications/unread-count').then(r => setUnreadCount(r.data.data)).catch(() => {})
-    fetch()
-    const id = setInterval(fetch, 30000)
+    if (!userId) return
+    const refresh = () => {
+      getUnreadNotificationCount().then(setUnreadCount).catch(() => {})
+      getUnreadMessageCount().then(setUnreadMessages).catch(() => {})
+    }
+    refresh()
+    const id = setInterval(() => { if (!document.hidden) refresh() }, 30000)
     return () => clearInterval(id)
-  }, [user])
+  }, [userId, location.pathname])
 
   // Load notif list when popup opens
   useEffect(() => {
-    if (!showNotifPopup || !user) return
-    api.get('/notifications').then(r => setNotifList(r.data.data || [])).catch(() => {})
-  }, [showNotifPopup, user])
+    if (!showNotifPopup || !userId) return
+    getNotifications().then(setNotifList).catch(() => {})
+  }, [showNotifPopup, userId])
 
   // Close notif popup on outside click
   useEffect(() => {
@@ -55,33 +63,22 @@ export default function Navbar() {
     return () => document.removeEventListener('mousedown', h)
   }, [])
 
-  const handleLogout = () => { logout(); navigate('/') }
+  const handleLogout = () => { logout(); navigate('/login') }
 
   const isActive = (path) => location.pathname === path || location.pathname.startsWith(path + '/')
 
-  const iconMap = {
-    BOOKING_REQUEST:   { icon: 'bi-calendar-check', color: 'var(--primary)' },
-    BOOKING_APPROVED:  { icon: 'bi-check-circle-fill', color: 'var(--success)' },
-    BOOKING_REJECTED:  { icon: 'bi-x-circle-fill', color: 'var(--danger)' },
-    BOOKING_CANCELLED: { icon: 'bi-dash-circle-fill', color: 'var(--amber)' },
-    NEW_MESSAGE:       { icon: 'bi-chat-dots-fill', color: 'var(--accent)' },
-    VERIFICATION_APPROVED: { icon: 'bi-patch-check-fill', color: 'var(--success)' },
-    VERIFICATION_REJECTED: { icon: 'bi-x-octagon-fill', color: 'var(--danger)' },
-    VERIFICATION_REQUEST:  { icon: 'bi-patch-check-fill', color: 'var(--primary)' },
-    TENANCY_NOTICE:    { icon: 'bi-file-earmark-text-fill', color: 'var(--amber)' },
-    TENANCY_ENDED:     { icon: 'bi-door-open-fill', color: 'var(--text-muted)' },
-  }
-
-  const getNotifRoute = (type) => {
-    if (!type) return '/notifications'
-    if (type.startsWith('BOOKING')) return user?.role === 'LANDLORD' ? '/landlord/bookings' : '/student/bookings'
-    if (type === 'NEW_MESSAGE') return '/messages'
-    if (type.startsWith('VERIFICATION')) return user?.role === 'ADMIN' ? '/admin/dashboard' : '/profile'
-    if (type.startsWith('TENANCY')) return user?.role === 'LANDLORD' ? '/landlord/bookings' : '/student/bookings'
-    return '/notifications'
-  }
 
   const showBrowseNav = !user || isStudent()
+
+  const openNotification = (n) => {
+    setShowNotifPopup(false)
+    if (!n.read) markNotificationRead(n.id).then(() => setUnreadCount(c => Math.max(0, c - 1))).catch(() => {})
+    navigate(notificationRoute(n.type, user.role) || '/notifications')
+  }
+
+  const messagesLabel = (
+    <>Messages{unreadMessages > 0 && <span className="badge rounded-pill bg-danger ms-1" style={{ fontSize: '0.65rem' }}>{unreadMessages}</span>}</>
+  )
 
   const navLinkClass = (path) =>
     `rh-nav-link${isActive(path) ? ' active' : ''}`
@@ -134,7 +131,7 @@ export default function Navbar() {
                   <>
                     <Link className={navLinkClass('/student/dashboard')} to="/student/dashboard" id="nav-dashboard">Dashboard</Link>
                     <Link className={navLinkClass('/student/bookings')} to="/student/bookings" id="nav-bookings">Bookings</Link>
-                    <Link className={navLinkClass('/messages')} to="/messages" id="nav-messages">Messages</Link>
+                    <Link className={navLinkClass('/messages')} to="/messages" id="nav-messages">{messagesLabel}</Link>
                     <Link className={navLinkClass('/student/favorites')} to="/student/favorites" id="nav-saved">Saved</Link>
                   </>
                 )}
@@ -142,7 +139,8 @@ export default function Navbar() {
                   <>
                     <Link className={navLinkClass('/landlord/dashboard')} to="/landlord/dashboard" id="nav-dashboard">Dashboard</Link>
                     <Link className={navLinkClass('/landlord/bookings')} to="/landlord/bookings" id="nav-requests">Requests</Link>
-                    <Link className={navLinkClass('/messages')} to="/messages" id="nav-messages">Messages</Link>
+                    <Link className={navLinkClass('/landlord/payments')} to="/landlord/payments" id="nav-landlord-payments">Payments</Link>
+                    <Link className={navLinkClass('/messages')} to="/messages" id="nav-messages">{messagesLabel}</Link>
                   </>
                 )}
                 {isAdmin() && (
@@ -186,15 +184,15 @@ export default function Navbar() {
                             No notifications yet
                           </div>
                         ) : notifList.slice(0, 5).map(n => {
-                          const ic = iconMap[n.type] || { icon: 'bi-bell-fill', color: 'var(--primary)' }
+                          const ic = notificationStyle(n.type)
                           return (
                             <div
                               key={n.id}
                               className={`notif-item${n.read ? '' : ' unread'}`}
-                              onClick={() => { setShowNotifPopup(false); navigate(getNotifRoute(n.type)) }}
+                              onClick={() => openNotification(n)}
                               style={{ padding: '0.85rem 1.25rem' }}
                             >
-                              <div className="notif-icon" style={{ background: ic.color + '22', color: ic.color, width: 36, height: 36, fontSize: '0.9rem' }}>
+                              <div className="notif-icon" style={{ background: ic.bg, color: ic.color, width: 36, height: 36, fontSize: '0.9rem' }}>
                                 <i className={`bi ${ic.icon}`} />
                               </div>
                               <div style={{ flex: 1, overflow: 'hidden' }}>
@@ -255,7 +253,7 @@ export default function Navbar() {
             className="d-flex d-lg-none align-items-center justify-content-center border-0 rounded-circle"
             id="nav-mobile-toggle"
             style={{ width: 40, height: 40, background: 'var(--bg-elevated)', color: 'var(--text-main)', cursor: 'pointer' }}
-            onClick={() => setMobileOpen(p => !p)}
+            onClick={() => setMobileOpen(!mobileOpen)}
             aria-label="Menu"
           >
             <i className={`bi bi-${mobileOpen ? 'x-lg' : 'list'}`} style={{ fontSize: '1.2rem' }} />
@@ -301,7 +299,7 @@ export default function Navbar() {
                       ...(isStudent() ? [
                         { to: '/student/dashboard', label: 'Dashboard', icon: 'bi-speedometer2' },
                         { to: '/student/bookings', label: 'My Bookings', icon: 'bi-calendar-check' },
-                        { to: '/messages', label: 'Messages', icon: 'bi-chat-dots-fill' },
+                        { to: '/messages', label: messagesLabel, icon: 'bi-chat-dots-fill' },
                         { to: '/student/favorites', label: 'Saved Places', icon: 'bi-heart-fill' },
                         { to: '/student/roommates', label: 'Roommate Finder', icon: 'bi-people-fill' },
                         { to: '/student/payments', label: 'Payments', icon: 'bi-credit-card' },
@@ -309,7 +307,8 @@ export default function Navbar() {
                       ...(isLandlord() ? [
                         { to: '/landlord/dashboard', label: 'Dashboard', icon: 'bi-speedometer2' },
                         { to: '/landlord/bookings', label: 'Booking Requests', icon: 'bi-calendar-check' },
-                        { to: '/messages', label: 'Messages', icon: 'bi-chat-dots-fill' },
+                        { to: '/messages', label: messagesLabel, icon: 'bi-chat-dots-fill' },
+                        { to: '/landlord/payments', label: 'Payments', icon: 'bi-credit-card' },
                         { to: '/landlord/properties/new', label: 'Add Property', icon: 'bi-plus-circle-fill' },
                       ] : []),
                       ...(isAdmin() ? [
